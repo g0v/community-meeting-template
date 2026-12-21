@@ -6,12 +6,14 @@ import type { App } from '../env'
 import { Rooms, ensureOpen, isHost } from '../services/rooms'
 import { localPreview, previewRoom } from '../services/preview'
 import { HomePage } from '../views/pages/HomePage'
+import { MeetingPage } from '../views/pages/MeetingPage'
 import { RoomPage } from '../views/pages/RoomPage'
 
 export const pages = new Hono<App>()
-pages.get('/', c =>
+pages.get('/', c => c.html(HomePage({ brand: c.env.APP_NAME })))
+pages.get('/meeting', c =>
   c.html(
-    HomePage({ brand: c.env.APP_NAME, siteKey: c.env.TURNSTILE_SITE_KEY, preview: localPreview(c) })
+    MeetingPage({ brand: c.env.APP_NAME, siteKey: c.env.TURNSTILE_SITE_KEY, preview: localPreview(c) })
   )
 )
 pages.get('/room/:code', async c => {

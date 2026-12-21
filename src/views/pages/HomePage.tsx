@@ -1,42 +1,19 @@
-import { CreateMeetingDialog } from '../components/CreateMeetingDialog'
 import { BaseLayout } from '../layouts/BaseLayout'
 
-interface HomePageProps {
-  brand: string
-  siteKey: string
-  preview: boolean
-}
-
-export function HomePage({ brand, siteKey, preview }: HomePageProps) {
+export function HomePage({ brand }: { brand: string }) {
   return (
     <BaseLayout brand={brand} page="home">
       <section>
-        <h1>開始視訊會議</h1>
-        <p>建立會議後分享連結，或輸入代碼加入。</p>
-        {preview && (
-          <p class="preview-label">本機預覽 · 可建立房間、測試鏡頭與麥克風，不會傳送影音。</p>
-        )}
-        <button class="primary" id="open">
-          <span aria-hidden="true">＋</span> 建立新會議
-        </button>
-        <div class="divider">或</div>
-        <form id="lookup" method="post">
-          <input
-            aria-label="會議代碼或邀請連結"
-            name="code"
-            required
-            maxlength={500}
-            placeholder="輸入會議代碼或邀請連結"
-            autocomplete="off"
-          />
-          <button class="primary" type="submit">
-            加入
-          </button>
-        </form>
-        <p role="alert" id="invalid" />
+        <h1>{brand}</h1>
+        <p>免註冊，打開瀏覽器就能視訊。分享連結邀請大家，或用會議代碼加入。</p>
+        <a class="primary meeting-link" href="/meeting">
+          前往會議
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M4 12h16m-7-7 7 7-7 7" stroke="currentColor" stroke-width="2" />
+          </svg>
+        </a>
       </section>
       <img src="/meeting.svg" alt="" class="illustration" />
-      <CreateMeetingDialog siteKey={siteKey} />
     </BaseLayout>
   )
 }

@@ -3,7 +3,7 @@ import type { Child } from 'hono/jsx'
 
 interface BaseLayoutProps {
   brand: string
-  page: 'home' | 'room' | 'error'
+  page: 'home' | 'meeting' | 'room' | 'error'
   children: Child
 }
 
@@ -15,10 +15,11 @@ export function BaseLayout({ brand, page, children }: BaseLayoutProps) {
         <head>
           <meta charset="utf-8" />
           <meta name="viewport" content="width=device-width,initial-scale=1" />
-          <title>{brand} · 視訊會議</title>
+          <title>{brand} · {page === 'home' ? '首頁' : '視訊會議'}</title>
           <link rel="stylesheet" href="/main.css" />
           <script src="/js/theme.js" defer />
-          {page !== 'error' && <script type="module" src={`/js/${page}.js`} />}
+          {page === 'meeting' && <script type="module" src="/js/home.js" />}
+          {page === 'room' && <script type="module" src="/js/room.js" />}
         </head>
         <body class={page}>
           <header>
@@ -32,6 +33,12 @@ export function BaseLayout({ brand, page, children }: BaseLayoutProps) {
               </svg>
               {brand}
             </a>
+            <nav aria-label="主導覽">
+              <a href="/" aria-current={page === 'home' ? 'page' : undefined}>首頁</a>
+              <a href="/meeting" aria-current={page === 'meeting' ? 'page' : page === 'room' ? 'location' : undefined}>
+                會議
+              </a>
+            </nav>
             <button id="theme" aria-label="切換深淺色主題">
               ◐
             </button>

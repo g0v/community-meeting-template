@@ -25,7 +25,7 @@
 
 ### 本機預覽
 
-.dev.vars.example 預設 LOCAL_PREVIEW=true，僅在 localhost、127.0.0.1 或 [::1] 啟用。保留範本中的 Turnstile 測試鍵並保持網路連線。在 Windows 雙擊 start-local.cmd，等 Wrangler 啟動後開啟 http://localhost:8787，確認首頁顯示「本機預覽」。建立的房間寫入本機 D1，可用同一電腦的無痕視窗測試邀請連結、訪客加入和主持人關閉。預覽加入只回傳模式、名稱及主持人狀態，不產生 Participant Token。鏡頭畫面與麥克風音量只在自己的瀏覽器顯示，不會傳到其他人。
+.dev.vars.example 預設 LOCAL_PREVIEW=true，僅在 localhost、127.0.0.1 或 [::1] 啟用。保留範本中的 Turnstile 測試鍵並保持網路連線。在 Windows 雙擊 start-local.cmd，等 Wrangler 啟動後開啟 http://localhost:8787，點選上方「會議」，確認頁面顯示「本機預覽」。建立的房間寫入本機 D1，可用同一電腦的無痕視窗測試邀請連結、訪客加入和主持人關閉。預覽加入只回傳模式、名稱及主持人狀態，不產生 Participant Token。鏡頭畫面與麥克風音量只在自己的瀏覽器顯示，不會傳到其他人。
 
 ### 真實通話
 
