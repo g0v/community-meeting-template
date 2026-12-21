@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 408" fill="none">
+ <defs>
+  <clipPath id="a"><rect width="225" height="236" rx="26"/></clipPath>
+  <path id="smile" d="M-10 0q10 10 21 0" stroke="#302336" stroke-width="4" stroke-linecap="round"/>
+  <g id="eyes" fill="#252139"><ellipse rx="3" ry="5"/><ellipse cx="37" rx="3" ry="5"/></g>
+ </defs>
+ <circle cx="270" cy="203" r="200" fill="#9087f8" opacity=".12"/>
+ <g transform="translate(38 65) rotate(-4 112 118)" clip-path="url(#a)">
+  <rect width="225" height="236" fill="#bcb6ff"/>
+  <path d="M14 239q5-84 104-84t95 84" fill="#5346ce"/>
+  <path d="M93 135v36q22 24 43-1v-45" fill="#cc7961"/>
+  <path d="M60 84q-12-66 49-58 70-7 55 72" fill="#28233f"/>
+  <path d="M70 72q23 0 38-20 13 22 48 19v26q20-10 16 10-4 16-18 15-10 37-43 37-35 0-42-39-20-1-18-20 2-11 19-5" fill="#ffb698"/>
+  <use href="#eyes" x="101" y="98"/><use href="#smile" x="121" y="128"/>
+  <path d="M53 111V86a59 59 0 0 1 118 0v24" stroke="#f6f4ff" stroke-width="8"/>
+  <rect x="44" y="88" width="21" height="42" rx="10" fill="white"/><rect x="160" y="88" width="21" height="42" rx="10" fill="white"/>
+ </g>
+ <g transform="translate(282 94) rotate(5 112 118)" clip-path="url(#a)">
+  <rect width="225" height="236" fill="#ffdba4"/>
+  <path d="M45 89Q40 15 114 19q64 0 64 86l17 82H21Z" fill="#39283b"/>
+  <path d="M13 238q8-76 97-76t103 76" fill="#fff7e5"/>
+  <path d="M89 137v36q17 29 45 1v-45" fill="#914e3e"/>
+  <path d="M62 87q32-3 58-43 6 26 34 43v15q18-10 14 8-2 14-17 13-12 36-42 36-43 0-47-51" fill="#c57e5b"/>
+  <use href="#eyes" x="82" y="100"/><use href="#smile" x="99" y="129"/>
+  <g stroke="#271e38" stroke-width="3"><circle cx="79" cy="101" r="17"/><circle cx="123" cy="101" r="17"/><path d="M96 100h10"/></g>
+  <circle cx="154" cy="123" r="6" fill="#ffe087"/>
+ </g>
+ <g transform="translate(270 311)">
+  <circle r="39" fill="#5346ce" stroke="#f7f5ff" stroke-width="6"/>
+  <path d="M-17 0v1m8-10V9M0-17v34M9-8V8m8-10v4" stroke="white" stroke-width="5" stroke-linecap="round"/>
+ </g>
+ <path d="M264 32v16m20 4 8-14m9 32 16-7" stroke="#877bf7" stroke-width="6" stroke-linecap="round"/>
+</svg>
