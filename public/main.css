@@ -310,7 +310,6 @@ nav button {
   min-height: 420px;
 }
 rtk-meeting {
-  display: block;
   position: absolute;
   inset: 0;
   width: 100%;
