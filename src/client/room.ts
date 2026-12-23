@@ -1,5 +1,5 @@
 import { startPreview } from './preview'
-import { el, entry, post } from './shared'
+import { el, post, verify } from './shared'
 import { startRealtime } from './realtime'
 import { setRoomPhase, stage } from './room-view'
 
@@ -39,40 +39,79 @@ window.addEventListener('pageshow', event => {
   if (event.persisted) location.reload()
 })
 
-if (document.querySelector('#entry')) {
+const challenge = document.querySelector<HTMLElement>('#challenge')
+if (challenge) {
+  const retry = el('#retry')
+  const progress = el('#progress')
+  const feedback = el('#feedback')
+  retry.onclick = () => location.reload()
+  let name = challenge.dataset.host === 'true' ? '主持人' : '訪客'
   try {
     const key = 'name-' + code
-    el<HTMLInputElement>('input[name=name]').value = sessionStorage.getItem(key) || ''
-    sessionStorage.removeItem(key)
+    name = sessionStorage.getItem(key) || name
   } catch {
     /* Storage is optional */
   }
-  entry('join', async data => {
+
+  function leave() {
+    cleanup?.()
+    cleanup = undefined
+    if (ending) return
+    setRoomPhase('left')
+    progress.textContent = '已離開會議'
+    retry.textContent = '重新加入'
+    retry.hidden = false
+  }
+
+  async function setup(proof: string) {
+    const data = { name, challenge: proof }
+    const path = '/' + code + '/join'
     if (document.querySelector('#preview')) {
-      const result = await post<{ mode: string; name: string; host: boolean }>('/' + code + '/join', data)
+      const result = await post<{ mode: string; name: string; host: boolean }>(path, data)
       if (result.mode !== 'preview') throw new Error('模式已變更，請重新整理。')
-      cleanup = startPreview(code, result.name, result.host)
+      cleanup = startPreview(code, result.name, result.host, leave)
       setRoomPhase('preview')
       return
     }
-    try {
-      cleanup = await startRealtime(
-        stage,
-        async () => {
-          const { token } = await post<{ token: string }>('/' + code + '/join', data)
-          return token
-        },
-        phase => {
+    cleanup = await startRealtime(
+      stage,
+      async () => {
+        const { token } = await post<{ token: string }>(path, data)
+        return token
+      },
+      phase => {
+        if (phase === 'left') {
+          cleanup = undefined
+          leave()
+        } else {
           setRoomPhase(phase)
-          if (phase === 'left') {
-            cleanup = undefined
-            if (!ending) location.replace('/room/' + code)
-          }
         }
-      )
+      }
+    )
+  }
+
+  let started = false
+  function failed(message: string) {
+    progress.hidden = true
+    feedback.textContent = message
+    retry.hidden = false
+  }
+  function verificationFailed() {
+    if (!started) failed('無法完成驗證，請檢查網路並重新載入。')
+  }
+  verify('join', async proof => {
+    if (started) return
+    started = true
+    challenge.hidden = true
+    feedback.textContent = ''
+    retry.hidden = true
+    progress.hidden = false
+    try {
+      await setup(proof)
     } catch (error) {
-      setRoomPhase('lobby')
-      throw error
+      el('#room-message').hidden = false
+      stage.hidden = true
+      failed(error instanceof Error ? error.message : '無法載入影音設定，請重新載入。')
     }
-  })
+  }, verificationFailed, verificationFailed)
 }

@@ -2,13 +2,12 @@ import type { MeetingPhase } from './realtime'
 import { el } from './shared'
 
 const status = el('#status')
-const lobby = el('#lobby')
+const message = el('#room-message')
 export const stage = el('#stage')
 
-type RoomPhase = 'lobby' | 'preview' | MeetingPhase
+type RoomPhase = 'preview' | MeetingPhase
 
 const labels: Record<RoomPhase, string> = {
-  lobby: '',
   preview: '本機預覽',
   setup: '影音設定',
   connecting: '連線中',
@@ -21,6 +20,6 @@ const labels: Record<RoomPhase, string> = {
 
 export function setRoomPhase(phase: RoomPhase) {
   status.textContent = labels[phase]
-  lobby.hidden = phase !== 'lobby'
-  stage.hidden = phase === 'lobby' || phase === 'left'
+  message.hidden = phase !== 'left'
+  stage.hidden = phase === 'left'
 }

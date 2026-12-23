@@ -1,5 +1,4 @@
 import { DevicePreview } from '../components/DevicePreview'
-import { MeetingLobby } from '../components/MeetingLobby'
 import { RoomHeader } from '../components/RoomHeader'
 import { BaseLayout } from '../layouts/BaseLayout'
 
@@ -22,7 +21,21 @@ export function RoomPage({ brand, siteKey, title, host, available, preview }: Ro
       )}
       <RoomHeader title={title} host={host} />
       <p id="notice" role="alert" />
-      <MeetingLobby available={available} preview={preview} siteKey={siteKey} />
+      <section id="room-message">
+        {available ? (
+          <>
+            <p id="progress" role="status">正在載入影音設定…</p>
+            <div id="challenge" data-key={siteKey} data-host={host ? 'true' : 'false'} />
+            <p id="feedback" role="alert" />
+            <button id="retry" class="primary" hidden>重新載入</button>
+          </>
+        ) : (
+          <>
+            <h1>會議已停止開放</h1>
+            {host && <p>主持人仍可關閉房間。</p>}
+          </>
+        )}
+      </section>
       <div id="stage" hidden>
         {preview && <DevicePreview />}
       </div>

@@ -6,7 +6,7 @@ el('#open').onclick = () => {
   el('#entry input').focus()
   if (initialized) return
   initialized = true
-  entry('create', async data => {
+  entry(async data => {
     const { roomCode } = await post('', data)
     try {
       sessionStorage.setItem('name-' + roomCode, data.name)

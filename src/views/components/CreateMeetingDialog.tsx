@@ -7,7 +7,7 @@ export function CreateMeetingDialog({ siteKey }: { siteKey: string }) {
         ×
       </button>
       <h2 id="dialog-title">建立新會議</h2>
-      <EntryForm siteKey={siteKey} mode="create" />
+      <EntryForm siteKey={siteKey} />
     </dialog>
   )
 }

@@ -25,30 +25,17 @@ declare global {
   }
 }
 
-export function entry(action: 'create' | 'join', run: (data: Record<string, string>) => Promise<void>) {
-  const form = el<HTMLFormElement>('#entry')
-  const button = el<HTMLButtonElement>('#entry button')
-  const feedback = el('#feedback')
+export function verify(action: 'create' | 'join', ready: (proof: string) => void, reset: () => void, failed: () => void) {
   const container = el('#challenge')
   const key = container.dataset.key
-  let proof = ''
-  let busy = false
   let id = ''
-  button.disabled = true
   if (!key) {
-    feedback.textContent = '驗證服務尚未設定。'
+    failed()
+    el('#feedback').textContent = '驗證服務尚未設定。'
     return
   }
   const script = document.createElement('script')
   script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
-  const reset = () => {
-    proof = ''
-    button.disabled = true
-  }
-  const failed = () => {
-    reset()
-    feedback.textContent = '無法完成驗證，請檢查網路並重新整理。'
-  }
   script.onerror = failed
   script.onload = () => {
     if (!window.turnstile) return failed()
@@ -56,15 +43,34 @@ export function entry(action: 'create' | 'join', run: (data: Record<string, stri
       sitekey: key,
       action,
       size: 'flexible',
-      callback: (value: string) => {
-        proof = value
-        button.disabled = busy
-      },
+      appearance: action === 'join' ? 'interaction-only' : 'always',
+      callback: ready,
       'expired-callback': reset,
       'error-callback': failed,
     })
   }
   document.head.append(script)
+  return () => window.turnstile?.reset(id)
+}
+
+export function entry(run: (data: Record<string, string>) => Promise<void>) {
+  const form = el<HTMLFormElement>('#entry')
+  const button = el<HTMLButtonElement>('#entry button')
+  const feedback = el('#feedback')
+  let proof = ''
+  let busy = false
+  button.disabled = true
+  const reset = () => {
+    proof = ''
+    button.disabled = true
+  }
+  const retry = verify('create', value => {
+    proof = value
+    button.disabled = busy
+  }, reset, () => {
+    reset()
+    feedback.textContent = '無法完成驗證，請檢查網路並重新整理。'
+  })
   form.onsubmit = async event => {
     event.preventDefault()
     if (busy || !proof) return
@@ -79,7 +85,7 @@ export function entry(action: 'create' | 'join', run: (data: Record<string, stri
       busy = false
       button.removeAttribute('aria-busy')
       reset()
-      window.turnstile?.reset(id)
+      retry?.()
     }
   }
 }

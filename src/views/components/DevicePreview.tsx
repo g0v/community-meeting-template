@@ -2,7 +2,10 @@ export function DevicePreview() {
   return (
     <div class="device-preview">
       <video playsinline muted autoplay hidden />
-      <strong id="self-name" />
+      <label>
+        顯示名稱<span id="role" />
+        <input id="self-name" maxlength={40} autocomplete="nickname" />
+      </label>
       <div>
         <button id="camera">開啟鏡頭</button>
         <button id="mic">測試麥克風</button>

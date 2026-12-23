@@ -7,8 +7,8 @@
 - Hono Worker 以 Hono JSX 在伺服器端渲染頁面。src/views 下的 pages、layouts、components 分別存放頁面、共用版型與元件。入口在 src/index.ts。src/routes 負責 HTTP，src/services 負責 D1、房間生命週期與 RealtimeKit REST。src/security.ts 管理請求與安全標頭。
 - scripts/client.mjs 用 esbuild 處理 src/client，保留官方 UI Kit 的 loader 和 ESM 分塊相對路徑。public 由 Workers Static Assets 提供。瀏覽器以外的環境不載入 SDK。
 - D1 時間皆為 UTC Unix 毫秒。rooms 儲存會議對應、狀態與主持人隨機憑證的 SHA-256 雜湊。participants 只儲存房間 ID、匿名身分雜湊、遠端 Participant ID 和鎖定時間。CommunityMeet 不保存聊天或影音，建立會議時停用 persist_chat 與自動錄影。即時傳輸仍由 Cloudflare 處理。
-- 80 位元隨機邀請碼是訪客的進入依據。任何拿到有效連結且通過驗證的人皆可加入，勿公開敏感會議連結。主持人使用每間房獨立的 256 位元 Cookie，設有 Secure、HttpOnly、SameSite=Lax、Path=/、__Host- 前綴，期限為房間 TTL 再加一天，供過期後關閉。清除 Cookie 或更換瀏覽器無法取回身分。只有顯示名稱可暫存在 sessionStorage 一次，主題放在 localStorage。Participant Token 僅由 join 以 no-store 回傳給 SDK，禁止列印或貼到除錯紀錄。
-- 同一瀏覽器、名稱、房間與權限組合以 D1 原子保留 30 秒，完成後冷卻 1.5 秒。再次加入使用原 Participant ID 更新 Token。變更名稱、清掉 Cookie、訪客 Cookie 滿 24 小時或上游成功後 D1 寫入失敗可能產生新 ID。重複 POST 不自動重試。
+- 80 位元隨機邀請碼是訪客的進入依據。任何拿到有效連結且通過驗證的人皆可加入，勿公開敏感會議連結。主持人使用每間房獨立的 256 位元 Cookie，設有 Secure、HttpOnly、SameSite=Lax、Path=/、__Host- 前綴，期限為房間 TTL 再加一天，供過期後關閉。清除 Cookie 或更換瀏覽器無法取回身分。建立時的顯示名稱暫存在該分頁的 sessionStorage，供同一房間重新加入時使用，主題放在 localStorage。Participant Token 僅由 join 以 no-store 回傳給 SDK，禁止列印或貼到除錯紀錄。
+- 同一瀏覽器、申請 Token 時的名稱、房間與權限組合以 D1 原子保留 30 秒，完成後冷卻 1.5 秒。再次加入使用原 Participant ID 更新 Token。影音設定頁改名不會變更 D1 的識別依據。變更申請 Token 時的名稱、清掉 Cookie、訪客 Cookie 滿 24 小時或上游成功後 D1 寫入失敗可能產生新 ID。重複 POST 不自動重試。
 
 ## 安裝及本機開發
 
@@ -32,7 +32,7 @@
 將 .dev.vars 的 LOCAL_PREVIEW 改成 false，依下列步驟填好實際設定後重啟，重新建立會議。預覽房不會轉換為遠端會議。
 
 1. 到 Cloudflare Dashboard 的 RealtimeKit 建立 App，記下 Account ID 與 App ID。開發與正式環境建議用不同 App。請先確認用量與費用。
-2. 在該 App 的 Presets 檢查或建立兩個不同的視訊會議 Preset。兩者開放送收音訊、視訊、螢幕分享、查看參與者及文字聊天，關閉檔案、錄影、直播和不需要的外掛。只讓主持人管理或移除參與者。不要讓訪客調整其他人的權限。若 UI Kit 提供原生全員離開選項，請關閉該權限或使用本站「結束所有人的會議」完成房間關閉。SDK 的移除操作不會更新 D1。依實際 Preset 測試所有按鈕。
+2. 在該 App 的 Presets 檢查或建立兩個不同的視訊會議 Preset。兩者都需允許修改自己的顯示名稱（canEditDisplayName），讓訪客能在影音設定頁修改預設的「訪客」名稱。兩者開放送收音訊、視訊、螢幕分享、查看參與者及文字聊天，關閉檔案、錄影、直播和不需要的外掛。只讓主持人管理或移除參與者。不要讓訪客調整其他人的權限。若 UI Kit 提供原生全員離開選項，請關閉該權限或使用本站「結束所有人的會議」完成房間關閉。SDK 的移除操作不會更新 D1。依實際 Preset 測試所有按鈕。
 3. 在 API Tokens 建立專用自訂 Token，依官方 Quickstart 選 Realtime / Realtime Admin，只限該帳號，不加 Workers、D1 或 DNS 管理權。設定合理期限並輪替。Wrangler 部署用獨立的登入身分，勿把此 REST 金鑰匯出成 shell 環境變數。
 4. 編輯 .dev.vars 的 CLOUDFLARE_ACCOUNT_ID、CLOUDFLARE_API_TOKEN、REALTIMEKIT_APP_ID、REALTIMEKIT_HOST_PRESET 和 REALTIMEKIT_PARTICIPANT_PRESET。兩個名稱需逐字對應 Dashboard。APP_NAME 為頁面品牌，ROOM_TTL_HOURS 與 PARTICIPANT_TOKEN_TTL_HOURS 預設皆為 24，接受 1 到 2400 的整數。範本使用官方 Turnstile 公開測試鍵，只允許本機。請勿把私密值放在 wrangler.jsonc 或 public。
 5. 本機 D1 使用 DB binding 與 Wrangler 本機資料，無須先建立雲端 DB。執行以下指令。使用 localhost 開啟 Wrangler 顯示的連接埠，讓瀏覽器接受 Secure Cookie。其他裝置需要可信 HTTPS，勿透過公開通道暴露測試鍵。

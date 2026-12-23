@@ -242,7 +242,7 @@ input::placeholder {
   color: var(--muted);
 }
 dialog,
-#lobby {
+#room-message {
   width: min(440px, 94%);
   border: 1px solid var(--line);
   border-radius: 20px;
@@ -300,7 +300,7 @@ nav button {
 #status {
   color: var(--muted);
 }
-#lobby h1 {
+#room-message h1 {
   font-size: 1.7rem;
 }
 #stage {
@@ -369,7 +369,7 @@ rtk-meeting {
   #stage {
     min-height: 280px;
   }
-  #lobby,
+  #room-message,
   dialog {
     width: 98%;
     padding: 1rem 0.7rem;
@@ -420,8 +420,8 @@ rtk-meeting {
   object-fit: contain;
   transform: scaleX(-1);
 }
-.device-preview strong {
-  overflow-wrap: anywhere;
+.device-preview label {
+  width: min(100%, 320px);
   max-width: 100%;
 }
 .device-preview div {

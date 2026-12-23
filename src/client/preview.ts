@@ -1,12 +1,13 @@
 import { el } from './shared'
 
-export function startPreview(code: string, name: string, host: boolean) {
+export function startPreview(code: string, name: string, host: boolean, leave: () => void) {
   const video = el<HTMLVideoElement>('.device-preview video')
   const meter = el<HTMLMeterElement>('#level')
   const message = el('#device-message')
   let closed = false
-  el('#self-name').textContent = name + (host ? '（主持人）' : '（訪客）')
-  el('#leave').onclick = () => location.replace('/room/' + code)
+  el<HTMLInputElement>('#self-name').value = name
+  el('#role').textContent = host ? '（主持人）' : '（訪客）'
+  el('#leave').onclick = leave
 
   function showVideo(stream: MediaStream) {
     video.srcObject = stream
