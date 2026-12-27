@@ -2,23 +2,33 @@
 
 免註冊的多人視訊會議網站。主持人建立房間後，訪客可透過邀請連結加入。
 
+## 安裝依賴
+
+使用 Node.js 24（含 npm）。在專案根目錄開啟終端機（Windows、macOS 或 Linux），執行：
+
+```text
+node --version
+npm ci
+```
+
+第一行應顯示 `v24.x.x`。`npm ci` 依照 `package-lock.json` 安裝，這一步不需要 Cloudflare 帳號。安裝後可直接進行[本機預覽](#本機預覽)。
+
 ## 部署到自己的 Cloudflare 帳號
 
 以下以 `community-meet` 為服務名稱，先用 Cloudflare 提供的 `workers.dev` 網址上線。可在驗證通話後再綁定自己的網域。只想在電腦上試用介面，可直接看[本機預覽](#本機預覽)。
 
-| Cloudflare 服務 | 用途 | 需要準備的資料 |
-| --- | --- | --- |
-| Workers | 提供網頁、靜態檔案和 API | 帳號 ID、Worker 名稱、網站主機名稱 |
-| D1 | 儲存房間狀態與參與者對應 | 資料庫名稱和 ID |
-| RealtimeKit | 提供多人影音、聊天與會議管理 | App ID、兩個 Preset 名稱、API Token |
-| Turnstile | 在建立和加入會議時驗證訪客 | 同一個 Widget 的 Site Key 和 Secret Key |
+| Cloudflare 服務 | 用途                         | 需要準備的資料                          |
+| --------------- | ---------------------------- | --------------------------------------- |
+| Workers         | 提供網頁、靜態檔案和 API     | 帳號 ID、Worker 名稱、網站主機名稱      |
+| D1              | 儲存房間狀態與參與者對應     | 資料庫名稱和 ID                         |
+| RealtimeKit     | 提供多人影音、聊天與會議管理 | App ID、兩個 Preset 名稱、API Token     |
+| Turnstile       | 在建立和加入會議時驗證訪客   | 同一個 Widget 的 Site Key 和 Secret Key |
 
-### 1. 安裝依賴並確認帳號
+### 1. 登入並確認帳號
 
-準備 Node.js 24 和 npm，在專案根目錄開啟 Windows 命令提示字元（CMD），執行下列指令。
+完成[依賴安裝](#安裝依賴)後，在專案根目錄執行：
 
-```bat
-npm ci
+```text
 npx wrangler login
 npx wrangler whoami
 ```
@@ -31,7 +41,7 @@ npx wrangler whoami
 
 ### 2. 建立 D1 資料庫
 
-```bat
+```text
 npx wrangler d1 create community-meet
 ```
 
@@ -57,10 +67,10 @@ npx wrangler d1 create community-meet
 2. 在該 App 的 **Presets** 檢查或建立兩個不同的視訊會議角色。下表是範本預設名稱，若使用其他名稱，請把實際名稱填入第 5 步。
 3. 到 **API Tokens** 建立專用的自訂 Token，依 [RealtimeKit Quickstart](https://developers.cloudflare.com/realtime/realtimekit/quickstart/) 選擇 **Realtime / Realtime Admin**，範圍限本次使用的帳號。複製並妥善保存 Token，留到第 6 步輸入。
 
-| 角色 | Preset 名稱 | 建議權限 |
-| --- | --- | --- |
-| 主持人 | `group_call_host` | 可管理和移除參與者 |
-| 訪客 | `group_call_participant` | 只能管理自己，禁止調整其他人的權限 |
+| 角色   | Preset 名稱              | 建議權限                           |
+| ------ | ------------------------ | ---------------------------------- |
+| 主持人 | `group_call_host`        | 可管理和移除參與者                 |
+| 訪客   | `group_call_participant` | 只能管理自己，禁止調整其他人的權限 |
 
 兩個角色都要允許修改自己的顯示名稱（`canEditDisplayName`），並開放收發影音、螢幕分享、查看參與者和文字聊天。建議關閉檔案、錄影、直播及未使用的外掛。
 
@@ -97,17 +107,17 @@ npx wrangler d1 create community-meet
 
 確認 `database_id` 指向自己的 D1，再執行以下指令。第一行會將 [migrations](migrations) 套用至雲端資料庫，第二行會打包前端並發布 Worker。
 
-```bat
+```text
 npm run db:migrate:remote
 npm run deploy
 ```
 
 首次部署後，網站已公開，但建立與加入會議還需要兩個 [Worker Secrets](https://developers.cloudflare.com/workers/configuration/secrets/)。逐行執行指令，等 Wrangler 提示後再貼上對應的值。
 
-| 指令 | 提示時輸入 |
-| --- | --- |
+| 指令                                           | 提示時輸入                      |
+| ---------------------------------------------- | ------------------------------- |
 | `npx wrangler secret put CLOUDFLARE_API_TOKEN` | 第 3 步的 RealtimeKit API Token |
-| `npx wrangler secret put TURNSTILE_SECRET_KEY` | 第 4 步的 Turnstile Secret Key |
+| `npx wrangler secret put TURNSTILE_SECRET_KEY` | 第 4 步的 Turnstile Secret Key  |
 
 請勿將這兩個值寫進 `wrangler.jsonc`、前端檔案或 Git。`.dev.vars` 只供本機開發使用。日後更新程式時，套用新增的遷移後再執行 `npm run deploy`。更換金鑰時才需重跑對應的 `secret put`。
 
@@ -125,25 +135,34 @@ npm run deploy
 
 ## 部署問題排查
 
-| 現象 | 優先檢查 |
-| --- | --- |
-| 遷移找不到資料庫 | 核對 `wrangler whoami` 的帳號、`database_id` 和綁定名稱 `DB`，確認使用 `db:migrate:remote` |
-| 建立或加入時顯示驗證失敗 | 確認網址列的主機名稱已加入 Turnstile，兩把正式金鑰來自同一個 Widget |
+| 現象                         | 優先檢查                                                                                       |
+| ---------------------------- | ---------------------------------------------------------------------------------------------- |
+| 遷移找不到資料庫             | 核對 `wrangler whoami` 的帳號、`database_id` 和綁定名稱 `DB`，確認使用 `db:migrate:remote`     |
+| 建立或加入時顯示驗證失敗     | 確認網址列的主機名稱已加入 Turnstile，兩把正式金鑰來自同一個 Widget                            |
 | 顯示「會議服務尚未設定完成」 | 確認 `vars` 已部署、兩個 Preset 名稱不同，並用 `npx wrangler secret list` 檢查兩個 Secret 名稱 |
-| 可以建房但無法加入通話 | 核對 App ID、Preset 名稱與角色權限，確認 API Token 仍有效且有該帳號的 Realtime Admin 權限 |
-| 無法結束會議 | 使用建房時的瀏覽器和主機名稱，確認主持人 Cookie 仍在，並檢查 RealtimeKit 狀態 |
+| 可以建房但無法加入通話       | 核對 App ID、Preset 名稱與角色權限，確認 API Token 仍有效且有該帳號的 Realtime Admin 權限      |
+| 無法結束會議                 | 使用建房時的瀏覽器和主機名稱，確認主持人 Cookie 仍在，並檢查 RealtimeKit 狀態                  |
 
 ## 本機預覽
 
-安裝依賴後即可使用本機 D1 和 Turnstile 測試鍵，無需建立雲端資源。若已有 `.dev.vars`，請跳過複製指令以保留原設定。
+完成[依賴安裝](#安裝依賴)後，即可使用本機 D1 和 Turnstile 測試鍵，無需建立雲端資源。在專案根目錄依照你的終端機複製設定檔；若已有 `.dev.vars`，請跳過複製以保留原設定。
 
-```bat
-copy .dev.vars.example .dev.vars
+| 終端機             | 複製指令                                |
+| ------------------ | --------------------------------------- |
+| macOS / Linux      | `cp .dev.vars.example .dev.vars`        |
+| Windows CMD        | `copy .dev.vars.example .dev.vars`      |
+| Windows PowerShell | `Copy-Item .dev.vars.example .dev.vars` |
+
+接著初始化本機資料庫並啟動開發伺服器：
+
+```text
 npm run db:migrate:local
 npm run dev
 ```
 
-保留 `LOCAL_PREVIEW=true` 並連上網路，開啟 [本機會議頁](http://localhost:8787/meeting)（連接埠以 Wrangler 輸出為準）。確認畫面顯示「本機預覽」。可用無痕視窗測試訪客加入與關房，影音只在自己的瀏覽器顯示。
+若第一個指令詢問是否套用遷移，按 Enter 確認，等遷移成功後再執行 `npm run dev`。
+
+保留 `LOCAL_PREVIEW=true` 並連上網路，開啟 [本機會議頁](http://localhost:8787/meeting)（連接埠以 Wrangler 輸出為準）。確認畫面顯示「本機預覽」。可用無痕視窗測試訪客加入與關房；鏡頭與麥克風只在自己的瀏覽器測試，不會傳送給其他參與者。
 
 要在本機測試真實通話，將 `.dev.vars` 的 `LOCAL_PREVIEW` 改為 `false`，填入帳號 ID、RealtimeKit App ID、兩個 Preset 名稱和 API Token。使用 `localhost` 時可保留 Turnstile 測試鍵。重啟後重新建房，這時會呼叫真實的 RealtimeKit 服務。
 
