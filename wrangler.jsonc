@@ -16,6 +16,27 @@
 			"database_id": "cc5ece77-081f-43af-81eb-c1158d07c437"
 		}
 	],
+	"durable_objects": {
+		"bindings": [
+			{
+				"name": "DEADLINES",
+				"class_name": "RoomDeadline"
+			}
+		]
+	},
+	"migrations": [
+		{
+			"tag": "v1",
+			"new_sqlite_classes": [
+				"RoomDeadline"
+			]
+		}
+	],
+	"triggers": {
+		"crons": [
+			"* * * * *"
+		]
+	},
 	"ratelimits": [
 		{
 			"name": "LIMIT",

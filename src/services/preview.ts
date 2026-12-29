@@ -1,3 +1,4 @@
+import { isPreviewMeeting } from './meeting-id'
 import type { Context } from 'hono'
 import type { App } from '../env'
 import { Failure } from '../common'
@@ -10,7 +11,7 @@ export function localPreview(c: Context<App>) {
 
 // The stored prefix prevents a mode change from ever treating a live meeting as local.
 export function previewRoom(c: Context<App>, room: Room) {
-  const preview = room.meeting_id.startsWith('preview:')
+  const preview = isPreviewMeeting(room.meeting_id)
   if (preview !== localPreview(c)) throw new Failure(409, 'MODE_CHANGED', '這間會議屬於另一個環境，請切回原模式或建立新會議。')
   return preview
 }

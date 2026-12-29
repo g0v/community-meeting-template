@@ -7,11 +7,22 @@ interface RoomPageProps {
   siteKey: string
   title: string
   host: boolean
+  duration: number
+  identities: number
   available: boolean
   preview: boolean
 }
 
-export function RoomPage({ brand, siteKey, title, host, available, preview }: RoomPageProps) {
+export function RoomPage({
+  brand,
+  siteKey,
+  title,
+  host,
+  duration,
+  identities,
+  available,
+  preview,
+}: RoomPageProps) {
   return (
     <BaseLayout brand={brand} page="room">
       {preview && (
@@ -20,14 +31,20 @@ export function RoomPage({ brand, siteKey, title, host, available, preview }: Ro
         </div>
       )}
       <RoomHeader title={title} host={host} />
+      {duration > 0 && <p>首次加入起最多 {duration} 秒，所有人共用期限。</p>}
+      {identities > 0 && <p>限 {identities} 個參與身分（含主持人），離開後不遞補。</p>}
       <p id="notice" role="alert" />
       <section id="room-message">
         {available ? (
           <>
-            <p id="progress" role="status">正在載入影音設定…</p>
+            <p id="progress" role="status">
+              正在載入影音設定…
+            </p>
             <div id="challenge" data-key={siteKey} data-host={host ? 'true' : 'false'} />
             <p id="feedback" role="alert" />
-            <button id="retry" class="primary" hidden>重新載入</button>
+            <button id="retry" class="primary" hidden>
+              重新載入
+            </button>
           </>
         ) : (
           <>

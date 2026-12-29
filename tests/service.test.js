@@ -15,7 +15,7 @@ it.each([
 })
 it('requires participant token', async () => {
   vi.stubGlobal('fetch', async () => Response.json({ success: true, data: { id: 'p' } }))
-  await expect(api.add('meeting', 'user', 'guest', 'date')).rejects.toMatchObject({ status: 502 })
+  await expect(api.add('meeting', 'user', 'guest', 'date', 'attempt')).rejects.toMatchObject({ status: 502 })
 })
 it.each([
   ['No active session found for meeting_id meeting', true],

@@ -1,5 +1,10 @@
 export interface Env {
   DB: D1Database
+  DEADLINES: DurableObjectNamespace
+  MEETING_MAX_DURATION_SECONDS?: string
+  MEETING_MAX_PARTICIPANT_IDENTITIES?: string
+  GLOBAL_MAX_ACTIVE_ROOMS?: string
+  GLOBAL_MAX_ROOMS_PER_DAY?: string
   LIMIT: RateLimit
   CREATE_LIMIT: RateLimit
   LOCAL_PREVIEW?: string

@@ -1,10 +1,13 @@
+import { reconcile } from './services/cleanup'
 import { Hono } from 'hono'
-import type { App } from './env'
+import type { App, Env } from './env'
 import { Failure } from './common'
 import { guard } from './security'
 import { pages } from './routes/pages'
 import { api } from './routes/api'
 import { ErrorPage } from './views/pages/ErrorPage'
+
+export { RoomDeadline } from './services/deadline'
 
 const app = new Hono<App>()
 app.use('*', guard)
@@ -22,4 +25,8 @@ app.notFound(() => {
 })
 app.route('/', pages)
 app.route('/api', api)
-export default app
+export default Object.assign(app, {
+  scheduled(_controller: ScheduledController, env: Env) {
+    return reconcile(env)
+  },
+})

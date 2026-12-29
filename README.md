@@ -182,8 +182,91 @@ POST 限同源 Origin、application/json、8 KiB。建立和加入需 Turnstile 
 
 400 格式、401 缺憑證、403 越權或驗證失敗、404 未找到、409 處理中、410 已結束或過期、429 限流、500 內部、502 上游回應不符、503 暫時無法服務。上游 429 映射為 503。建立每 IP 每分鐘 5 次，其他寫入合計 30 次。Workers Rate Limiting 依 Cloudflare 節點計數，無法提供全球精準配額。正式環境須使用 Turnstile 並視用量設定 WAF 與帳單告警。
 
-## 會議生命週期
+## 資源限制（Resource Limits）
 
-建立遠端 Meeting 後若 D1 失敗，嘗試 PATCH 為 INACTIVE。若補償也失敗或建立請求逾時，請在 Dashboard 核對近期會議並手動停用孤立項目。房間過期停止加入，新增透過 token.expires_on、更新透過頂層 expires_on，均採 RFC 3339 且不超過房間期限。到期不會中斷已連線使用者，也不自動刪除資料。需要時由有權限的人在控制台關閉遠端會議。請按資料保留政策清理已結束房間，刪除房間會連帶刪除參與者對應。
+所有部署和本機預覽使用相同規則，不需要 Demo Mode。在 [wrangler.jsonc](wrangler.jsonc) 的 `vars` 加入下列任意組合。本機也可寫在 `.dev.vars`。未設定或填 0 表示不加該項限制，原本的房間期限、Token 期限、權限、Turnstile、限流及平台限制仍有效。
 
-主持人按本站結束按鈕後，D1 先轉 closing 阻擋新加入。Worker 停用遠端 Meeting，重新 GET 驗證 INACTIVE，查 active-session，仍有人時呼叫 kick-all 並再次查詢。確認 live_participants 為零或官方無活動場次的 404 回應後才標記 ended。這是禁止重入與在線人數的確認，場次統計可能稍後才結算。失敗維持 closing，保持主持人 Cookie 回到原連結重試。若長期失敗，核對遠端狀態與 Token 權限。單獨移除訪客不等於永久封鎖身分。
+| 環境變數 | 預設 | 正整數的意義 |
+| --- | ---: | --- |
+| `MEETING_MAX_DURATION_SECONDS` | 0 | 首次取得資格起的秒數 |
+| `MEETING_MAX_PARTICIPANT_IDENTITIES` | 0 | 每房累計參與身分上限，含主持人 |
+| `GLOBAL_MAX_ACTIVE_ROOMS` | 0 | 同一 D1 內尚未確認清場的房間上限 |
+| `GLOBAL_MAX_ROOMS_PER_DAY` | 0 | 每個 UTC 日期受理的建房操作上限 |
+
+建議填十進位數字字串，範圍 0 至 2147483647。負數、小數、空字串、空白、指數字串或超出範圍會使建房回傳 HTTP 503 `CONFIG` 和欄位名稱。既有房間的加入和清場不依賴重新解析這四項設定。
+
+### 設定範例
+
+以下每列只列出應合併到 `vars` 的限制欄位，保留原本必要設定。切換範例時移除不需要的限制。
+
+| 用途 | 新增欄位 |
+| --- | --- |
+| 公開展示站 | `{"MEETING_MAX_DURATION_SECONDS":"300","MEETING_MAX_PARTICIPANT_IDENTITIES":"6","GLOBAL_MAX_ACTIVE_ROOMS":"3","GLOBAL_MAX_ROOMS_PER_DAY":"10"}` |
+| 一般社群 | `{"MEETING_MAX_DURATION_SECONDS":"7200","MEETING_MAX_PARTICIPANT_IDENTITIES":"30","GLOBAL_MAX_ACTIVE_ROOMS":"10","GLOBAL_MAX_ROOMS_PER_DAY":"100"}` |
+| 只限制時長 | `{"MEETING_MAX_DURATION_SECONDS":"3600"}` |
+| 只限制參與資格 | `{"MEETING_MAX_PARTICIPANT_IDENTITIES":"30"}` |
+| 只限制全站開房 | `{"GLOBAL_MAX_ACTIVE_ROOMS":"5"}` |
+| 只限制每日建房 | `{"GLOBAL_MAX_ROOMS_PER_DAY":"100"}` |
+| 完全不加限制 | `{}` |
+
+展示站範例的名義用量為 6 個身分 × 5 分鐘 × 每天 10 間 = 每天 300 人分鐘。30 天約 9,000 人分鐘，31 天約 9,300 人分鐘。這只供規劃，實際連線、用量和帳單可能超出估算。
+
+### 計時與參與資格
+
+- 建房時保存時長和身分上限。改設定後只有新房間採用新值。無人加入時仍受 `ROOM_TTL_HOURS` 約束。
+- 啟用時長限制時，首次通過驗證並原子保留資格就開始計時，包含影音設定畫面和後續核發失敗所花時間。D1 將 `expires_at` 縮短為原期限與起點加時長兩者較早的時間。加入、離開、重新整理與斷線不重設期限。查詢房間回傳的 `expiresAt` 為有效期限（Unix 毫秒）。
+- 加入前驗證伺服器簽發的訪客 Cookie。主持人另驗證建房憑證，按同一房間的一個主持人身分計算，首次加入才占位，沒有預留席。若訪客先占滿，主持人仍可結束會議。更名不新增資格。保留瀏覽器 Cookie 才能重用資格，清除 Cookie、切換瀏覽器或裝置可能產生新身分。這無法辨認同一自然人或防止共用憑證。
+- 固定資格不隨離線釋出。長時間會議中，新身分無法遞補。已登記者重試會重用 participant 並更新 Token，同一身分短時間重複請求可能收到 409 `BUSY`。角色 Preset 名稱變更會阻擋沿用舊對應，請先等現有會議結束。
+- [RealtimeKit 參與者文件](https://developers.cloudflare.com/realtime/realtimekit/concepts/participant/)與[平台限制](https://developers.cloudflare.com/realtime/realtimekit/platform/limits/)未保證單一 Token 只允許一條影音連線。請假設複製 Token 可能建立多條連線。固定身分上限無法保證實際同時在線人數。[Active Session](https://developers.cloudflare.com/api/realtime/kit/meetings/active/methods/get/) 的即時人數供清場確認使用，無法取代累計資格。
+
+### 全站配額與生命週期
+
+全站以共用 D1 為界。所有使用同一資料庫的 Worker 應連到同一個 RealtimeKit App 並使用一致設定。不同 D1 各自計算，無法限制整個 Cloudflare 帳號或保證帳單金額。每次建房都套用當下設定，降額不踢人，超額時拒絕新建房間。
+
+1. 驗證後先在 D1 用條件 INSERT 同時檢查兩種配額。只有成功插入才觸發 `daily_rooms` 加一。即使限制關閉仍記錄，UTC 00:00 換日。已受理後遠端失敗、提前結束或刪除已結束房間都不退回次數。建房 API 沒有冪等鍵，回應遺失後重新提交會視為新操作。
+2. 遠端建立中以 `closing` 和 `pending:<房間 UUID>` 表示，成功保存 Meeting ID 才轉 `open`。建立中、等待、使用中、已逾時、清場中及結果未明都占用全站房間額度。確認未建立或清場完成後才轉 `ended`。本機預覽沒有遠端資源。
+3. 加入時以 [D1 batch](https://developers.cloudflare.com/d1/worker-api/d1-database/) 一起保留身分與初始化期限。有額外時長限制的房間須先完成 [Alarm 排程](https://developers.cloudflare.com/durable-objects/api/alarms/)。新增 Token 用 `token.expires_on`，更新用頂層 `expires_on`，均為 RFC 3339 且不晚於房間期限。回傳前重查狀態。過期後拒絕新加入。
+4. Token 到期未必中斷既有連線。主持人、Alarm、Cron 和補償作業共用清場流程。先轉 `closing`，停用 Meeting 並重新確認 INACTIVE，仍有人時呼叫 [kick-all](https://developers.cloudflare.com/api/realtime/kit/meetings/active/methods/kick-all/)，再次確認 `live_participants` 為零或收到該 Meeting 明確無活動場次的 404，才標記結束。Alarm 和遠端 API 都可能延遲，無法保證到秒斷線。
+
+| HTTP | 代碼 | 意義 |
+| --- | --- | --- |
+| 429 | `ACTIVE_ROOM_LIMIT_EXCEEDED` | 尚未清場的房間已滿 |
+| 429 | `DAILY_ROOM_LIMIT_EXCEEDED` | UTC 當日額度已用完 |
+| 409 | `PARTICIPANT_IDENTITY_LIMIT_EXCEEDED` | 固定身分已滿 |
+| 409 / 410 | `CLOSING` / `EXPIRED`、`ENDED` | 清場中、已過期或已結束 |
+| 503 | `ALARM_UNAVAILABLE`、`PARTICIPANT_PENDING` | 無法排程或尚待確認參與者 |
+
+### 升級與驗證
+
+1. 舊站先備份 D1，暫停舊版寫入，確認資料庫和 RealtimeKit App 配對。先套用 `npm run db:migrate:remote`，再 `npm run deploy`。避免同時運行可繞過配額的舊 Worker。新站依前述部署步驟操作。
+2. 保留 Wrangler 的 `DEADLINES` 綁定、`RoomDeadline` 的 SQLite Durable Object migration（`v1`）及每分鐘一次的 [Cron Trigger](https://developers.cloudflare.com/workers/configuration/cron-triggers/)。若自訂部署已有遷移，保留歷史並以未使用的新標籤追加。部署後檢查綁定與排程。可用 `npx wrangler tail` 觀察，若需留存請自行啟用 Workers Logs。
+3. `0002_resource_limits.sql` 保留原房間與參與者。舊房間兩項限制為零，未結束者照計，過期者會清場。舊訪客 Cookie 未簽章，請重開邀請頁取得新 Cookie，首次重新加入可能新增遠端對應。保護 D1 中的 `visitor_signing_key`，勿公開備份。遷移當天只能回填仍留存的房間，無法還原已刪除或未入庫的舊操作。
+4. 本機用 `npm run db:migrate:local` 和 `npm run dev`。可在 `.dev.vars` 設短時長，加入後關閉所有分頁，稍後查 D1 確認狀態。預覽只驗證本地流程。上線前請在測試 App 用兩台裝置驗證到期斷線、禁止重入及清場後釋額。
+
+### 維運與復原
+
+在 D1 Console 查詢已過期和未完成的操作。下列時間欄位為 Unix 毫秒。
+
+```sql
+SELECT id, meeting_id, status, created_at, updated_at, expires_at, retry_at, failures
+FROM rooms
+WHERE status = 'closing' OR (status = 'open' AND expires_at <= unixepoch()*1000)
+ORDER BY updated_at LIMIT 50;
+SELECT room_id, attempt_id, preset FROM participants
+WHERE participant_id IS NULL AND attempt_id IS NOT NULL LIMIT 50;
+SELECT * FROM daily_rooms WHERE day = date('now');
+```
+
+- 查看 `Room creation failed`、`Room cleanup pending`、`Room alarm retry` 和 `Room reconciliation failed`。核對帳號、App、API 權限及限流。清場失敗採指數退避，從 10 秒到最長一小時。Cron 每分鐘按索引各挑最多 3 間逾期及 3 間待重試房間，包含未加入和無額外時限者。大量積壓時需監控最早待處理時間。
+- 建房結果不明時不重送 POST。約一分鐘後 Cron 透過[會議搜尋](https://developers.cloudflare.com/api/realtime/kit/meetings/methods/list/)查找遠端標題前綴 `[房間 UUID]`，只有唯一且完整標題相符才接手清場。查無結果不能證明從未建立。若標題遭修改或結果不唯一，請在原 App 核對建立時間、UUID 和服務紀錄。確認唯一遠端 ID 後，只在該列仍為 `closing` 且保留原 `pending:` 值時補入正確 `meeting_id` 並設 `retry_at=0`，讓 Cron 再驗證。若無法確認，保留占用並聯繫服務商。只有明確證實從未建立且請求不可能再完成時，才可將該筆未決操作標為結束並記錄時間。
+- 參與者 POST 結果不明時保留資格。同身分重試會比對遠端清單的 `custom_participant_id` 與本地 `attempt_id`、Preset。自動比對只查第一頁，未找到時請人工核對其餘頁面，確認同房、同角色且唯一對應後才補入 `participant_id`。不要按名稱配對或因逾時刪除資格。
+- 已知 Meeting ID 的清場失敗可由主持人重試，或修正權限後等背景作業重試。不要用單次 404、空清單、到期時間或瀏覽器離線推定資源已釋出。結果未明可能暫時降低可用性。只按保留政策刪除 `ended` 房間，參與者會連帶刪除，當日用量必須保留。
+
+### 自動化驗證
+
+使用 Node.js 24 和 `npm ci` 安裝的鎖定版本。執行 `npm test` 與 `npm run typecheck`。API 測試使用 Wrangler 本機 D1，模擬 RealtimeKit 和排程儲存。平台代理不提供同一 Worker 內的 Durable Object 綁定。另執行下列指令可在 Wrangler 隨附的 Miniflare 跑打包後的 Worker，驗證預覽加入、Alarm、重啟後每日計數與 Cron。這項檢查模擬 Turnstile，使用獨立暫存資料庫，不會部署或發起真實通話。
+
+```text
+npm run build
+node tests/deadline.smoke.mjs
+```
