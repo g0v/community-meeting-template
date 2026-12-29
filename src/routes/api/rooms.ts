@@ -13,7 +13,6 @@ export const roomRoutes = new Hono<App>()
 roomRoutes.post('/', async c => {
   const body = await input(c)
   const title = field(body.title, 80)
-  field(body.name)
   await challenge(c, body.challenge, 'create')
   const { code, credential, expiresAt } = await create(c.env, title, localPreview(c))
   setCookie(c, hostKey(code), credential, {

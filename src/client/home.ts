@@ -8,11 +8,6 @@ el('#open').onclick = () => {
   initialized = true
   entry(async data => {
     const { roomCode } = await post('', data)
-    try {
-      sessionStorage.setItem('name-' + roomCode, data.name)
-    } catch {
-      /* Optional prefill */
-    }
     location.assign('/room/' + roomCode)
   })
 }

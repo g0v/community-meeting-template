@@ -79,7 +79,7 @@ export function entry(run: (data: Record<string, string>) => Promise<void>) {
     feedback.textContent = ''
     const data = new FormData(form)
     try {
-      await run({ name: String(data.get('name')).trim(), title: String(data.get('title') ?? '').trim(), challenge: proof })
+      await run({ title: String(data.get('title') ?? '').trim(), challenge: proof })
     } catch (error) {
       feedback.textContent = error instanceof Error ? error.message : '請稍後重試。'
       busy = false

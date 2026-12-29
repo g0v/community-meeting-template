@@ -175,7 +175,7 @@ POST 限同源 Origin、application/json、8 KiB。建立和加入需 Turnstile 
 | 方法 | 路徑                  | 輸入與結果                                                         |
 | ---- | --------------------- | ------------------------------------------------------------------ |
 | GET  | /api/health           | Worker 存活，未檢查 DB 和上游                                      |
-| POST | /api/rooms            | title、name、challenge，回 201、roomCode 及主持人 Cookie           |
+| POST | /api/rooms            | title、challenge，回 201、roomCode 及主持人 Cookie                 |
 | GET  | /api/rooms/:code      | 公開 roomCode、title、expiresAt                                    |
 | POST | /api/rooms/:code/join | 先 GET /room/:code 取得訪客 Cookie，再送 name、challenge，回 token |
 | POST | /api/rooms/:code/end  | 主持人 Cookie 與空物件，確認停用與清場後回 ended                   |

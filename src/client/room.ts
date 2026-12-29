@@ -45,13 +45,7 @@ if (challenge) {
   const progress = el('#progress')
   const feedback = el('#feedback')
   retry.onclick = () => location.reload()
-  let name = challenge.dataset.host === 'true' ? '主持人' : '訪客'
-  try {
-    const key = 'name-' + code
-    name = sessionStorage.getItem(key) || name
-  } catch {
-    /* Storage is optional */
-  }
+  const name = challenge.dataset.host === 'true' ? '主持人' : '訪客'
 
   function leave() {
     cleanup?.()
