@@ -8,6 +8,22 @@ const notice = el('#notice')
 const end = document.querySelector<HTMLButtonElement>('#end')
 let ending = false
 let cleanup: (() => void) | undefined
+let seat: string | undefined
+let releasing = false
+
+async function releaseSeat() {
+  if (!seat || releasing) return
+  releasing = true
+  try {
+    await post('/' + code + '/leave', { seat }, true)
+    seat = undefined
+  } catch (error) {
+    if (!(error instanceof Error)) throw error
+    notice.textContent = '未能確認釋出名額。'
+  } finally {
+    releasing = false
+  }
+}
 
 el('#copy').onclick = async () => {
   const link = location.origin + '/room/' + code
@@ -19,7 +35,7 @@ el('#copy').onclick = async () => {
   }
 }
 
-if (end)
+if (end) {
   end.onclick = async () => {
     if (ending || !confirm('要移除所有參與者並永久關閉這間會議室嗎？')) return
     ending = end.disabled = true
@@ -33,8 +49,12 @@ if (end)
       ending = end.disabled = false
     }
   }
+}
 
-window.addEventListener('pagehide', () => cleanup?.())
+window.addEventListener('pagehide', () => {
+  cleanup?.()
+  void releaseSeat()
+})
 window.addEventListener('pageshow', event => {
   if (event.persisted) location.reload()
 })
@@ -56,6 +76,7 @@ if (challenge) {
   function leave() {
     cleanup?.()
     cleanup = undefined
+    void releaseSeat()
     if (ending) return
     setRoomPhase('left')
     progress.textContent = '已離開會議'
@@ -76,7 +97,8 @@ if (challenge) {
     cleanup = await startRealtime(
       stage,
       async () => {
-        const { token } = await post<{ token: string }>(path, data)
+        const { token, seat: admission } = await post<{ token: string; seat?: string }>(path, data)
+        seat = admission
         return token
       },
       phase => {
@@ -99,19 +121,25 @@ if (challenge) {
   function verificationFailed() {
     if (!started) failed('無法完成驗證，請檢查網路並重新載入。')
   }
-  verify('join', async proof => {
-    if (started) return
-    started = true
-    challenge.hidden = true
-    feedback.textContent = ''
-    retry.hidden = true
-    progress.hidden = false
-    try {
-      await setup(proof)
-    } catch (error) {
-      el('#room-message').hidden = false
-      stage.hidden = true
-      failed(error instanceof Error ? error.message : '無法載入影音設定，請重新載入。')
-    }
-  }, verificationFailed, verificationFailed)
+  verify(
+    'join',
+    async proof => {
+      if (started) return
+      started = true
+      challenge.hidden = true
+      feedback.textContent = ''
+      retry.hidden = true
+      progress.hidden = false
+      try {
+        await setup(proof)
+      } catch (error) {
+        void releaseSeat()
+        el('#room-message').hidden = false
+        stage.hidden = true
+        failed(error instanceof Error ? error.message : '無法載入影音設定，請重新載入。')
+      }
+    },
+    verificationFailed,
+    verificationFailed
+  )
 }

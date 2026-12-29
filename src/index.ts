@@ -6,6 +6,8 @@ import { pages } from './routes/pages'
 import { api } from './routes/api'
 import { ErrorPage } from './views/pages/ErrorPage'
 
+export { MeetingDeadline } from './services/deadline'
+
 const app = new Hono<App>()
 app.use('*', guard)
 app.onError((error, c) => {

@@ -96,12 +96,22 @@ npx wrangler d1 create community-meet
     "REALTIMEKIT_PARTICIPANT_PRESET": "group_call_participant",
     "TURNSTILE_SITE_KEY": "第 4 步的 Site Key",
     "ROOM_TTL_HOURS": "24",
-    "PARTICIPANT_TOKEN_TTL_HOURS": "24"
+    "PARTICIPANT_TOKEN_TTL_HOURS": "24",
+    "MEETING_MAX_MINUTES": "5",
+    "MEETING_MAX_PARTICIPANTS": "6"
   }
 }
 ```
 
 `APP_NAME` 是網頁顯示的站名。兩個期限均以小時為單位，可填 1 到 2400 的整數。參與者 Token 最晚會在房間到期時失效。正式環境請省略 `LOCAL_PREVIEW`。
+
+### 調整或移除示範站限制
+
+範本的正式環境預設每場最多 5 分鐘（從第一個通過驗證的加入請求開始計時），同時最多 6 個名額（含主持人與已取得 Token、仍在設定裝置的人）。時間一到，伺服器停止接受加入並結束所有人的通話；後來加入不會重設時間。正常離開並確認上游已移除參與者後，名額才可重用。若瀏覽器或網路突然中斷，未確認釋出的名額會保留到會議結束。
+
+這是本站核發的參與名額上限，不是 RealtimeKit 的底層連線上限。同一顆 Token 若被刻意複製到其他分頁或裝置，RealtimeKit 仍允許多條連線；正常從本站加入的每個分頁會各自占用一個名額。詳見 [RealtimeKit FAQ](https://developers.cloudflare.com/realtime/realtimekit/faq/#participants)。
+
+套用模板後，若要取消時長或人數上限，可將 `wrangler.jsonc` 的 `vars.MEETING_MAX_MINUTES` 或 `vars.MEETING_MAX_PARTICIPANTS` 個別設為 `"0"`（或刪掉該變數）；兩個都設為 `"0"` 即取消兩項限制。重新部署後只影響新建房間，已建立的房間仍沿用原設定。一般房間連結與 Token 的有效期限不受影響。請保留 `durable_objects` 和 `migrations` 設定，以便已排程的會議仍可正常結束。
 
 ### 6. 初始化資料庫、部署並設定 Secrets
 
@@ -166,24 +176,27 @@ npm run dev
 
 要在本機測試真實通話，將 `.dev.vars` 的 `LOCAL_PREVIEW` 改為 `false`，填入帳號 ID、RealtimeKit App ID、兩個 Preset 名稱和 API Token。使用 `localhost` 時可保留 Turnstile 測試鍵。重啟後重新建房，這時會呼叫真實的 RealtimeKit 服務。
 
+`npm run dev` 不會套用示範站的 5 分鐘或 6 人限制，無論使用本機預覽或真實通話。直接執行 `wrangler dev` 時，可加上 `--var MEETING_MAX_MINUTES:0 --var MEETING_MAX_PARTICIPANTS:0`，取得相同設定。
+
 `npm run dev` 會監看前端變更，打包完成後重新整理即可。按 Ctrl+C 停止。只處理前端時，可用 `npm run client` 單次打包或 `npm run client:watch` 持續監看。
 
 ## API
 
 POST 限同源 Origin、application/json、8 KiB。建立和加入需 Turnstile challenge 字串，對應 create、join 動作。顯示名稱最多 40 個 UTF-16 單位，會議名稱最多 80。成功為 success=true 與 data，失敗為 success=false 和 error.code、error.message。
 
-| 方法 | 路徑                  | 輸入與結果                                                         |
-| ---- | --------------------- | ------------------------------------------------------------------ |
-| GET  | /api/health           | Worker 存活，未檢查 DB 和上游                                      |
-| POST | /api/rooms            | title、name、challenge，回 201、roomCode 及主持人 Cookie           |
-| GET  | /api/rooms/:code      | 公開 roomCode、title、expiresAt                                    |
-| POST | /api/rooms/:code/join | 先 GET /room/:code 取得訪客 Cookie，再送 name、challenge，回 token |
-| POST | /api/rooms/:code/end  | 主持人 Cookie 與空物件，確認停用與清場後回 ended                   |
+| 方法 | 路徑                   | 輸入與結果                                                                                |
+| ---- | ---------------------- | ----------------------------------------------------------------------------------------- |
+| GET  | /api/health            | Worker 存活，未檢查 DB 和上游                                                             |
+| POST | /api/rooms             | title、name、challenge，回 201、roomCode 及主持人 Cookie                                  |
+| GET  | /api/rooms/:code       | 公開 roomCode、title、expiresAt                                                           |
+| POST | /api/rooms/:code/join  | 先 GET /room/:code 取得訪客 Cookie，再送 name、challenge，回 token；有人數上限時另回 seat |
+| POST | /api/rooms/:code/leave | 同一訪客 Cookie 與 seat；確認移除遠端參與者後釋出名額                                     |
+| POST | /api/rooms/:code/end   | 主持人 Cookie 與空物件，確認停用與清場後回 ended                                          |
 
 400 格式、401 缺憑證、403 越權或驗證失敗、404 未找到、409 處理中、410 已結束或過期、429 限流、500 內部、502 上游回應不符、503 暫時無法服務。上游 429 映射為 503。建立每 IP 每分鐘 5 次，其他寫入合計 30 次。Workers Rate Limiting 依 Cloudflare 節點計數，無法提供全球精準配額。正式環境須使用 Turnstile 並視用量設定 WAF 與帳單告警。
 
 ## 會議生命週期
 
-建立遠端 Meeting 後若 D1 失敗，嘗試 PATCH 為 INACTIVE。若補償也失敗或建立請求逾時，請在 Dashboard 核對近期會議並手動停用孤立項目。房間過期停止加入，新增透過 token.expires_on、更新透過頂層 expires_on，均採 RFC 3339 且不超過房間期限。到期不會中斷已連線使用者，也不自動刪除資料。需要時由有權限的人在控制台關閉遠端會議。請按資料保留政策清理已結束房間，刪除房間會連帶刪除參與者對應。
+建立遠端 Meeting 後若 D1 失敗，嘗試 PATCH 為 INACTIVE。若補償也失敗或建立請求逾時，請在 Dashboard 核對近期會議並手動停用孤立項目。房間過期停止加入，新增透過 token.expires_on、更新透過頂層 expires_on，均採 RFC 3339 且不超過房間期限。一般房間和 Token 到期本身不會中斷已連線使用者，也不自動刪除資料。啟用視訊時長限制時，另由 Durable Object 到時觸發伺服器清場；上游暫時失敗時會重試。請按資料保留政策清理已結束房間，刪除房間會連帶刪除參與者對應。
 
 主持人按本站結束按鈕後，D1 先轉 closing 阻擋新加入。Worker 停用遠端 Meeting，重新 GET 驗證 INACTIVE，查 active-session，仍有人時呼叫 kick-all 並再次查詢。確認 live_participants 為零或官方無活動場次的 404 回應後才標記 ended。這是禁止重入與在線人數的確認，場次統計可能稍後才結算。失敗維持 closing，保持主持人 Cookie 回到原連結重試。若長期失敗，核對遠端狀態與 Token 權限。單獨移除訪客不等於永久封鎖身分。
