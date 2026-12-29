@@ -13,7 +13,7 @@
 		{
 			"binding": "DB",
 			"database_name": "community-meet",
-			"database_id": "cc5ece77-081f-43af-81eb-c1158d07c437"
+			"database_id": "ff6eaffc-a982-4f1a-b802-41b3cf95b465"
 		}
 	],
 	"durable_objects": {
@@ -55,11 +55,5 @@
 			}
 		},
 	],
-	"vars": {
-		"APP_NAME": "CommunityMeet",
-		"MEETING_MAX_DURATION_SECONDS": "86400",
-		"PARTICIPANT_TOKEN_TTL_HOURS": "24",
-		"REALTIMEKIT_HOST_PRESET": "group_call_host",
-		"REALTIMEKIT_PARTICIPANT_PRESET": "group_call_participant",
-	},
+	"keep_vars": true
 }
