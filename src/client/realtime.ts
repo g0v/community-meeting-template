@@ -1,5 +1,18 @@
 export type MeetingPhase = 'setup' | 'connecting' | 'connected' | 'disconnected' | 'reconnecting' | 'failed' | 'left'
 
+const roomPrefix = /^\[[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\] /i
+
+// SDK methods use private fields and must run on the original instance.
+function withDisplayValue<T extends object, K extends keyof T>(source: T, key: K, read: () => T[K]): T {
+  return new Proxy(source, {
+    get(target, property) {
+      if (property === key) return read()
+      const value = Reflect.get(target, property)
+      return typeof value === 'function' ? value.bind(target) : value
+    },
+  })
+}
+
 export async function loadClient() {
   const [{ default: Client }, ui] = await Promise.all([import('@cloudflare/realtimekit'), import('@cloudflare/realtimekit-ui/loader')])
   await ui.defineCustomElements()
@@ -28,6 +41,13 @@ export async function startRealtime(
       authToken: token,
       defaults: { audio: false, video: false },
     })
+    // Setup reads metadata directly. The in-call title also listens for remote updates.
+    const meta = withDisplayValue(meeting.meta, 'meetingTitle', () =>
+      meeting.meta.meetingTitle?.replace(roomPrefix, '')
+    )
+    const displayTitle = (update: { meetingTitle: string }) => {
+      update.meetingTitle = update.meetingTitle.replace(roomPrefix, '')
+    }
     const element = document.createElement('rtk-meeting') as HTMLElement & { meeting: typeof meeting }
     element.setAttribute('show-setup-screen', 'true')
     element.setAttribute('leave-on-unmount', 'true')
@@ -53,6 +73,7 @@ export async function startRealtime(
       meeting.self.off('roomJoined', joined)
       meeting.self.off('roomLeft', left)
       meeting.meta.off('socketConnectionUpdate', connection)
+      meeting.meta.off('meetingTitleUpdate', displayTitle)
       element.remove()
     }
 
@@ -60,9 +81,10 @@ export async function startRealtime(
       meeting.self.on('roomJoined', joined)
       meeting.self.on('roomLeft', left)
       meeting.meta.on('socketConnectionUpdate', connection)
+      meeting.meta.on('meetingTitleUpdate', displayTitle)
       onPhase('setup')
       container.append(element)
-      element.meeting = meeting
+      element.meeting = withDisplayValue(meeting, 'meta', () => meta)
       return cleanup
     } catch (error) {
       cleanup()
