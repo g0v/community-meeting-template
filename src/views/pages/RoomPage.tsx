@@ -38,7 +38,7 @@ export function RoomPage({
         {available ? (
           <>
             <p id="progress" role="status">
-              正在載入影音設定…
+              正在驗證身分…
             </p>
             <div id="challenge" data-key={siteKey} data-host={host ? 'true' : 'false'} />
             <p id="feedback" role="alert" />

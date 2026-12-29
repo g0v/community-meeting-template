@@ -1,6 +1,6 @@
 export type MeetingPhase = 'setup' | 'connecting' | 'connected' | 'disconnected' | 'reconnecting' | 'failed' | 'left'
 
-async function loadClient() {
+export async function loadClient() {
   const [{ default: Client }, ui] = await Promise.all([import('@cloudflare/realtimekit'), import('@cloudflare/realtimekit-ui/loader')])
   await ui.defineCustomElements()
   let timer: number | undefined
@@ -17,9 +17,12 @@ async function loadClient() {
   return Client
 }
 
-export async function startRealtime(container: HTMLElement, getToken: () => Promise<string>, onPhase: (phase: MeetingPhase) => void) {
-  const Client = await loadClient()
-  const token = await getToken()
+export async function startRealtime(
+  container: HTMLElement,
+  Client: Awaited<ReturnType<typeof loadClient>>,
+  token: string,
+  onPhase: (phase: MeetingPhase) => void
+) {
   try {
     const meeting = await Client.init({
       authToken: token,

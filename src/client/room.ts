@@ -1,6 +1,6 @@
 import { startPreview } from './preview'
 import { el, post, verify } from './shared'
-import { startRealtime } from './realtime'
+import { loadClient, startRealtime } from './realtime'
 import { setRoomPhase, stage } from './room-view'
 
 const code = location.pathname.split('/')[2]
@@ -46,6 +46,22 @@ if (challenge) {
   const feedback = el('#feedback')
   retry.onclick = () => location.reload()
   const name = challenge.dataset.host === 'true' ? '主持人' : '訪客'
+  const preview = document.querySelector('#preview')
+  // Preload during verification, but reserve a participant only after the SDK is ready.
+  const client = preview ? null : loadClient().catch(() => null)
+  let slowTimer: number
+
+  function showProgress(message: string) {
+    window.clearTimeout(slowTimer)
+    progress.textContent = message
+    progress.hidden = false
+    feedback.textContent = ''
+    retry.hidden = true
+    slowTimer = window.setTimeout(() => {
+      feedback.textContent = '這一步花的時間較長，可以繼續等待或重新載入。'
+      retry.hidden = false
+    }, 15000)
+  }
 
   function leave() {
     cleanup?.()
@@ -60,32 +76,33 @@ if (challenge) {
   async function setup(proof: string) {
     const data = { name, challenge: proof }
     const path = '/' + code + '/join'
-    if (document.querySelector('#preview')) {
+    if (!client) {
+      showProgress('正在準備本機預覽…')
       const result = await post<{ mode: string; name: string; host: boolean }>(path, data)
       if (result.mode !== 'preview') throw new Error('模式已變更，請重新整理。')
       cleanup = startPreview(code, result.name, result.host, leave)
       setRoomPhase('preview')
       return
     }
-    cleanup = await startRealtime(
-      stage,
-      async () => {
-        const { token } = await post<{ token: string }>(path, data)
-        return token
-      },
-      phase => {
-        if (phase === 'left') {
-          cleanup = undefined
-          leave()
-        } else {
-          setRoomPhase(phase)
-        }
+    showProgress('正在載入會議元件…')
+    const Client = await client
+    if (!Client) throw new Error('無法載入會議元件，請重新載入。')
+    showProgress('正在取得入會憑證…')
+    const { token } = await post<{ token: string }>(path, data)
+    showProgress('正在初始化影音…')
+    cleanup = await startRealtime(stage, Client, token, phase => {
+      if (phase === 'left') {
+        cleanup = undefined
+        leave()
+      } else {
+        setRoomPhase(phase)
       }
-    )
+    })
   }
 
   let started = false
   function failed(message: string) {
+    window.clearTimeout(slowTimer)
     progress.hidden = true
     feedback.textContent = message
     retry.hidden = false
@@ -93,15 +110,15 @@ if (challenge) {
   function verificationFailed() {
     if (!started) failed('無法完成驗證，請檢查網路並重新載入。')
   }
+  showProgress('正在驗證身分…')
   verify('join', async proof => {
     if (started) return
     started = true
     challenge.hidden = true
-    feedback.textContent = ''
-    retry.hidden = true
-    progress.hidden = false
     try {
       await setup(proof)
+      window.clearTimeout(slowTimer)
+      feedback.textContent = ''
     } catch (error) {
       el('#room-message').hidden = false
       stage.hidden = true
