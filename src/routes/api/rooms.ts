@@ -26,6 +26,7 @@ roomRoutes.get('/:code', async c => {
   const room = await new Rooms(c.env.DB).find(c.req.param('code'))
   previewRoom(c, room)
   ensureOpen(room)
+  c.header('X-Room-Remaining-Ms', String(room.expires_at - Date.now()))
   return c.json({ success: true, data: summary(room) })
 })
 roomRoutes.post('/:code/join', async c => {

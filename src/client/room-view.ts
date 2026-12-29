@@ -16,10 +16,12 @@ const labels: Record<RoomPhase, string> = {
   reconnecting: '重新連線中',
   failed: '連線失敗',
   left: '已離開會議',
+  expired: '會議已停止開放',
+  unavailable: '無法確認會議狀態',
 }
 
 export function setRoomPhase(phase: RoomPhase) {
   status.textContent = labels[phase]
-  message.hidden = phase !== 'left'
-  stage.hidden = phase === 'left'
+  stage.hidden = phase === 'left' || phase === 'expired' || phase === 'unavailable'
+  message.hidden = !stage.hidden
 }

@@ -49,7 +49,7 @@ export function RoomPage({
             <p id="progress" role="status">
               正在驗證身分…
             </p>
-            <div id="challenge" data-key={siteKey} data-host={host ? 'true' : 'false'} />
+            <div id="challenge" data-remaining={expiresAt - Date.now()} data-key={siteKey} data-host={host ? 'true' : 'false'} />
             <p id="feedback" role="alert" />
             <button id="retry" class="primary" hidden>
               重新載入

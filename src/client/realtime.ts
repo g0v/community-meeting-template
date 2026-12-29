@@ -1,4 +1,4 @@
-export type MeetingPhase = 'setup' | 'connecting' | 'connected' | 'disconnected' | 'reconnecting' | 'failed' | 'left'
+export type MeetingPhase = 'setup' | 'connecting' | 'connected' | 'disconnected' | 'reconnecting' | 'failed' | 'left' | 'expired' | 'unavailable'
 
 const roomPrefix = /^\[[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\] /i
 
@@ -34,7 +34,9 @@ export async function startRealtime(
   container: HTMLElement,
   Client: Awaited<ReturnType<typeof loadClient>>,
   token: string,
-  onPhase: (phase: MeetingPhase) => void
+  onPhase: (phase: MeetingPhase) => void,
+  roomPath: string,
+  setupDeadline: number
 ) {
   try {
     const meeting = await Client.init({
@@ -52,10 +54,52 @@ export async function startRealtime(
     element.setAttribute('show-setup-screen', 'true')
     element.setAttribute('leave-on-unmount', 'true')
 
-    const joined = () => onPhase('connected')
+    let inSetup = true
+    let deadlineTimer: number
+    const stopSetup = () => {
+      inSetup = false
+      window.clearTimeout(deadlineTimer)
+    }
+    const joined = () => {
+      stopSetup()
+      onPhase('connected')
+    }
+    // The SDK connects its socket before the user presses Join.
+    const checkRoom = async () => {
+      if (!inSetup) return false
+      try {
+        const response = await fetch(roomPath, { cache: 'no-store', signal: AbortSignal.timeout(6000) })
+        if (!inSetup) return false
+        if ([404, 409, 410].includes(response.status)) {
+          cleanup()
+          onPhase('expired')
+          return false
+        }
+        const remaining = Number(response.headers.get('X-Room-Remaining-Ms'))
+        if (!response.ok || !Number.isFinite(remaining) || remaining <= 0) throw new Error()
+        // Another participant may have started the meeting during setup.
+        watchDeadline(remaining)
+        return true
+      } catch {
+        if (inSetup) {
+          cleanup()
+          onPhase('unavailable')
+        }
+        return false
+      }
+    }
+    const watchDeadline = (delay: number) => {
+      window.clearTimeout(deadlineTimer)
+      deadlineTimer = window.setTimeout(checkRoom, Math.min(2147483647, Math.max(0, delay)))
+    }
+    const join = async () => {
+      if (await checkRoom() && inSetup) await meeting.join()
+    }
     const connection = ({ state }: { state: string }) => {
       switch (state) {
         case 'connected':
+          if (!inSetup) onPhase('connected')
+          break
         case 'disconnected':
         case 'reconnecting':
         case 'failed':
@@ -70,6 +114,7 @@ export async function startRealtime(
       onPhase('left')
     }
     const cleanup = () => {
+      stopSetup()
       meeting.self.off('roomJoined', joined)
       meeting.self.off('roomLeft', left)
       meeting.meta.off('socketConnectionUpdate', connection)
@@ -84,7 +129,9 @@ export async function startRealtime(
       meeting.meta.on('meetingTitleUpdate', displayTitle)
       onPhase('setup')
       container.append(element)
-      element.meeting = withDisplayValue(meeting, 'meta', () => meta)
+      const display = withDisplayValue(meeting, 'meta', () => meta)
+      element.meeting = withDisplayValue(display, 'join', () => join)
+      watchDeadline(setupDeadline - performance.now())
       return cleanup
     } catch (error) {
       cleanup()

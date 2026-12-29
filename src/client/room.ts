@@ -1,6 +1,6 @@
 import { startPreview } from './preview'
 import { el, post, verify } from './shared'
-import { loadClient, startRealtime } from './realtime'
+import { loadClient, startRealtime, type MeetingPhase } from './realtime'
 import { setRoomPhase, stage } from './room-view'
 
 const code = location.pathname.split('/')[2]
@@ -47,6 +47,8 @@ window.addEventListener('pageshow', event => {
 
 const challenge = document.querySelector<HTMLElement>('#challenge')
 if (challenge) {
+  const [navigation] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[]
+  const setupDeadline = (navigation?.responseStart ?? performance.now()) + Number(challenge.dataset.remaining)
   const retry = el('#retry')
   const progress = el('#progress')
   const feedback = el('#feedback')
@@ -97,15 +99,22 @@ if (challenge) {
     showProgress('正在取得入會憑證…')
     const { token } = await post<{ token: string }>(path, data)
     showProgress('正在初始化影音…')
-    cleanup = await startRealtime(stage, Client, token, phase => {
+    const onPhase = (phase: MeetingPhase) => {
       if (waiting && phase === 'connected') deadline?.remove()
-      if (phase === 'left') {
+      if (phase === 'expired' || phase === 'unavailable') {
+        cleanup = undefined
+        setRoomPhase(phase)
+        deadline?.remove()
+        progress.textContent = phase === 'expired' ? '會議已到期或已關閉。' : '無法確認房間狀態，請重新載入。'
+        retry.hidden = phase === 'expired'
+      } else if (phase === 'left') {
         cleanup = undefined
         leave()
       } else {
         setRoomPhase(phase)
       }
-    })
+    }
+    cleanup = await startRealtime(stage, Client, token, onPhase, '/api/rooms/' + code, setupDeadline)
   }
 
   let started = false
