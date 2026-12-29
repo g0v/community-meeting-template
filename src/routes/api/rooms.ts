@@ -14,11 +14,11 @@ roomRoutes.post('/', async c => {
   const body = await input(c)
   const title = field(body.title, 80)
   await challenge(c, body.challenge, 'create')
-  const { code, credential, expiresAt } = await create(c.env, title, localPreview(c))
+  const { code, credential, hostExpiresAt } = await create(c.env, title, localPreview(c))
   setCookie(c, hostKey(code), credential, {
     ...cookie,
     // Hono rejects cookies with a lifetime longer than 400 days.
-    expires: new Date(Math.min(expiresAt, Date.now() + 400 * 86400000)),
+    expires: new Date(Math.min(hostExpiresAt, Date.now() + 400 * 86400000)),
   })
   return c.json({ success: true, data: { roomCode: code } }, 201)
 })

@@ -9,6 +9,7 @@ const keys = [
 ]
 it('defaults to one day and rejects zero duration', () => {
   const expected = {
+    idleTimeoutSeconds: 600,
     meeting: { maxDurationSeconds: 86400, maxParticipantIdentities: 0 },
     global: { maxActiveRooms: 0, maxRoomsPerDay: 0 },
   }

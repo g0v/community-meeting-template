@@ -95,13 +95,14 @@ npx wrangler d1 create community-meet
     "REALTIMEKIT_HOST_PRESET": "group_call_host",
     "REALTIMEKIT_PARTICIPANT_PRESET": "group_call_participant",
     "TURNSTILE_SITE_KEY": "第 4 步的 Site Key",
+    "MEETING_IDLE_TIMEOUT_SECONDS": "600",
     "MEETING_MAX_DURATION_SECONDS": "86400",
     "PARTICIPANT_TOKEN_TTL_HOURS": "24"
   }
 }
 ```
 
-`APP_NAME` 是網頁顯示的站名。兩個期限均以小時為單位，可填 1 到 2400 的整數。參與者 Token 最晚會在房間到期時失效。正式環境請省略 `LOCAL_PREVIEW`。
+`APP_NAME` 是網頁顯示的站名。等待與會議時限均以秒為單位。`PARTICIPANT_TOKEN_TTL_HOURS` 為 1 到 2400 小時。正式環境請省略 `LOCAL_PREVIEW`。
 
 ### 6. 初始化資料庫、部署並設定 Secrets
 
@@ -121,7 +122,13 @@ npm run deploy
 
 請勿將這兩個值寫進 `wrangler.jsonc`、前端檔案或 Git。`.dev.vars` 只供本機開發使用。日後更新程式時，套用新增的遷移後再執行 `npm run deploy`。更換金鑰時才需重跑對應的 `secret put`。
 
-### 7. 驗證上線結果
+### 7. 設定 RealtimeKit Webhook 並驗證上線結果
+
+部署後，在 RealtimeKit Dashboard 選擇與 `REALTIMEKIT_APP_ID` 相同的 App，新增並啟用 [Webhook](https://developers.cloudflare.com/realtime/realtimekit/webhooks/)。網址填 `https://你的公開網域/api/webhooks/realtimekit`，只訂閱 `meeting.started`。請使用直接回應的 HTTPS 網址，避免轉址或互動式驗證。變更網域時同步更新。
+
+Worker 使用官方公鑰驗證原始請求的 `rtk-signature`，不需要另設共享密鑰。只有這條 POST 路由免除瀏覽器的 Origin 和 IP 限流檢查。有效事件正常回傳 HTTP 204。若收到 403，請檢查簽章及請求內容是否遭代理改寫。
+
+首位參與者正式入會後，在 D1 查看 `SELECT room_code, started_at, expires_at, max_duration_seconds FROM rooms WHERE status='open'`。等待時 `started_at` 為 NULL，入會後 `expires_at - started_at` 應等於 `max_duration_seconds * 1000`。
 
 1. 使用部署輸出的 HTTPS 網址開啟 `/api/health`，預期收到 `{"success":true,"data":{"status":"ok"}}`。這只代表 Worker 有回應。
 2. 開啟同一網站的 `/meeting` 建立會議，複製邀請連結。用另一台裝置以訪客身分加入，確認雙方都能看到和聽到對方。
@@ -164,36 +171,38 @@ npm run dev
 
 保留 `LOCAL_PREVIEW=true` 並連上網路，開啟 [本機會議頁](http://localhost:8787/meeting)（連接埠以 Wrangler 輸出為準）。確認畫面顯示「本機預覽」。可用無痕視窗測試訪客加入與關房；鏡頭與麥克風只在自己的瀏覽器測試，不會傳送給其他參與者。
 
-要在本機測試真實通話，將 `.dev.vars` 的 `LOCAL_PREVIEW` 改為 `false`，填入帳號 ID、RealtimeKit App ID、兩個 Preset 名稱和 API Token。使用 `localhost` 時可保留 Turnstile 測試鍵。重啟後重新建房，這時會呼叫真實的 RealtimeKit 服務。
+要在本機測試真實通話，將 `.dev.vars` 的 `LOCAL_PREVIEW` 改為 `false`，填入帳號 ID、RealtimeKit App ID、兩個 Preset 名稱和 API Token。使用 `localhost` 時可保留 Turnstile 測試鍵。重啟後重新建房，這時會呼叫真實的 RealtimeKit 服務。測試 Webhook 需要可公開連線的 HTTPS 網址和測試 App，localhost 無法直接接收事件。
 
 `npm run dev` 會監看前端變更，打包完成後重新整理即可。按 Ctrl+C 停止。只處理前端時，可用 `npm run client` 單次打包或 `npm run client:watch` 持續監看。
 
 ## API
 
-POST 限同源 Origin、application/json、8 KiB。建立和加入需 Turnstile challenge 字串，對應 create、join 動作。顯示名稱最多 40 個 UTF-16 單位，會議名稱最多 80。成功為 success=true 與 data，失敗為 success=false 和 error.code、error.message。
+瀏覽器 POST 限同源 Origin、application/json、8 KiB。建立和加入需 Turnstile challenge 字串，對應 create、join 動作。顯示名稱最多 40 個 UTF-16 單位，會議名稱最多 80。成功為 success=true 與 data，失敗為 success=false 和 error.code、error.message。
 
 | 方法 | 路徑                  | 輸入與結果                                                         |
 | ---- | --------------------- | ------------------------------------------------------------------ |
+| POST | /api/webhooks/realtimekit | RealtimeKit 簽章的 meeting.started 事件，成功回 204 |
 | GET  | /api/health           | Worker 存活，未檢查 DB 和上游                                      |
 | POST | /api/rooms            | title、challenge，回 201、roomCode 及主持人 Cookie                 |
 | GET  | /api/rooms/:code      | 公開 roomCode、title、expiresAt                                    |
 | POST | /api/rooms/:code/join | 先 GET /room/:code 取得訪客 Cookie，再送 name、challenge，回 token |
 | POST | /api/rooms/:code/end  | 主持人 Cookie 與空物件，確認停用與清場後回 ended                   |
 
-400 格式、401 缺憑證、403 越權或驗證失敗、404 未找到、409 處理中、410 已結束或過期、429 限流、500 內部、502 上游回應不符、503 暫時無法服務。上游 429 映射為 503。建立每 IP 每分鐘 5 次，其他寫入合計 30 次。Workers Rate Limiting 依 Cloudflare 節點計數，無法提供全球精準配額。正式環境須使用 Turnstile 並視用量設定 WAF 與帳單告警。
+400 格式、401 缺憑證、403 越權或驗證失敗、404 未找到、409 處理中、410 已結束或過期、429 限流、500 內部、502 上游回應不符、503 暫時無法服務。上游 429 映射為 503。瀏覽器建房每 IP 每分鐘 5 次，其他瀏覽器寫入合計 30 次。Workers Rate Limiting 依 Cloudflare 節點計數，無法提供全球精準配額。正式環境須使用 Turnstile 並視用量設定 WAF 與帳單告警。
 
 ## 資源限制（Resource Limits）
 
-所有部署和本機預覽使用相同規則，不需要 Demo Mode。在 [wrangler.jsonc](wrangler.jsonc) 的 `vars` 加入下列任意組合。本機也可寫在 `.dev.vars`。會議時長未設定時預設為 24 小時，不接受 0。其他三項未設定或填 0 表示不限制。
+所有部署和本機預覽使用相同規則，不需要 Demo Mode。在 [wrangler.jsonc](wrangler.jsonc) 的 `vars` 加入下列任意組合。本機也可寫在 `.dev.vars`。等待時限預設為 10 分鐘，會議時長預設為 24 小時，兩者都不接受 0。其他三項未設定或填 0 表示不限制。
 
 | 環境變數 | 預設 | 正整數的意義 |
 | --- | ---: | --- |
-| `MEETING_MAX_DURATION_SECONDS` | 86400 | 從建房起算的秒數 |
+| `MEETING_IDLE_TIMEOUT_SECONDS` | 600 | 建房後等待首位參與者入會的秒數 |
+| `MEETING_MAX_DURATION_SECONDS` | 86400 | 從首位參與者正式入會起算的秒數 |
 | `MEETING_MAX_PARTICIPANT_IDENTITIES` | 0 | 每房累計參與身分上限，含主持人 |
 | `GLOBAL_MAX_ACTIVE_ROOMS` | 0 | 同一 D1 內尚未確認清場的房間上限 |
 | `GLOBAL_MAX_ROOMS_PER_DAY` | 0 | 每個 UTC 日期受理的建房操作上限 |
 
-建議填十進位數字字串，會議時長最小值為 1，其餘最小值為 0，最大值均為 2147483647。負數、小數、空字串、空白、指數字串或超出範圍會使建房回傳 HTTP 503 `CONFIG` 和欄位名稱。既有房間的加入和清場不依賴重新解析這四項設定。
+建議填十進位數字字串，等待時限與會議時長最小值為 1，其餘最小值為 0，最大值均為 2147483647。負數、小數、空字串、空白、指數字串或超出範圍會使建房回傳 HTTP 503 `CONFIG` 和欄位名稱。既有房間的加入和清場不依賴重新解析這五項設定。
 
 ### 設定範例
 
@@ -207,14 +216,17 @@ POST 限同源 Origin、application/json、8 KiB。建立和加入需 Turnstile 
 | 只限制參與資格 | `{"MEETING_MAX_PARTICIPANT_IDENTITIES":"30"}` |
 | 只限制全站開房 | `{"GLOBAL_MAX_ACTIVE_ROOMS":"5"}` |
 | 只限制每日建房 | `{"GLOBAL_MAX_ROOMS_PER_DAY":"100"}` |
-| 預設 24 小時，其他不限 | `{}` |
+| 等待 10 分鐘，會議 24 小時，其他不限 | `{}` |
 
 展示站範例的名義用量為 6 個身分 × 5 分鐘 × 每天 10 間 = 每天 300 人分鐘。30 天約 9,000 人分鐘，31 天約 9,300 人分鐘。這只供規劃，實際連線、用量和帳單可能超出估算。
 
 ### 計時與參與資格
 
-- 建房時就開始計時，即使無人加入也會到期。房間期限由 `MEETING_MAX_DURATION_SECONDS` 決定。升級時請將舊的房間時數乘以 3600，若另有限時則取較短的秒數。主持人 Cookie 隨房間到期，最長保留 400 天。
-- 建房時一併保存到期時間和身分上限，修改設定只影響新房間。加入、離開、重新整理與斷線都不會重設期限。查詢房間回傳的 `expiresAt` 為到期時間（Unix 毫秒）。
+- 新房間先用 `MEETING_IDLE_TIMEOUT_SECONDS` 設定等待期限。開啟影音設定、取得 Token 都不算入會。從未請求入會的房間由 Cron 清場，等候時仍占用房間配額。
+- 首次 `meeting.started` 依 `meeting.startedAt` 加上建房時保存的 `MEETING_MAX_DURATION_SECONDS` 設定新期限，並更新 Alarm。例：等待 600 秒、會議 300 秒，14:00 建房，無人入會時 14:10 到期，若 14:09 首次入會則 14:14 到期。查詢回傳的 `expiresAt` 是當前階段的期限（Unix 毫秒）。
+- 重新整理、重複事件或另一次 Session 均無法延長期限。所有人離開後再進入，RealtimeKit 原生時鐘可能重新計時，後端仍沿用第一次的期限。主持人 Cookie 最長涵蓋等待與會議時間之和，上限 400 天。
+- 等待期間已發出 Token 時，Alarm 會在等待到期或每個會議時長間隔（最短 10 秒）查核[最早的 Session](https://developers.cloudflare.com/api/realtime/kit/sessions/methods/list/)，補回漏送的事件。確認開始後停止查核。等待到期仍無法確認時會關閉房間。本機預覽以首次加入預覽模擬開始。
+- 此版沿用既有欄位，已套用 0003 的資料庫不需額外遷移。升級前已有期限的房間維持原期限。
 - 加入前驗證伺服器簽發的訪客 Cookie。主持人另驗證建房憑證，按同一房間的一個主持人身分計算，首次加入才占位，沒有預留席。若訪客先占滿，主持人仍可結束會議。更名不新增資格。保留瀏覽器 Cookie 才能重用資格，清除 Cookie、切換瀏覽器或裝置可能產生新身分。這無法辨認同一自然人或防止共用憑證。
 - 固定資格不隨離線釋出。長時間會議中，新身分無法遞補。已登記者重試會重用 participant 並更新 Token，同一身分短時間重複請求可能收到 409 `BUSY`。角色 Preset 名稱變更會阻擋沿用舊對應，請先等現有會議結束。
 - [RealtimeKit 參與者文件](https://developers.cloudflare.com/realtime/realtimekit/concepts/participant/)與[平台限制](https://developers.cloudflare.com/realtime/realtimekit/platform/limits/)未保證單一 Token 只允許一條影音連線。請假設複製 Token 可能建立多條連線。固定身分上限無法保證實際同時在線人數。[Sessions API](https://developers.cloudflare.com/api/realtime/kit/sessions/methods/list/) 回傳的在線人數供清場確認使用，無法取代累計資格。
@@ -225,7 +237,7 @@ POST 限同源 Origin、application/json、8 KiB。建立和加入需 Turnstile 
 
 1. 驗證後先在 D1 用條件 INSERT 同時檢查兩種配額。只有成功插入才觸發 `daily_rooms` 加一。即使限制關閉仍記錄，UTC 00:00 換日。已受理後遠端失敗、提前結束或刪除已結束房間都不退回次數。建房 API 沒有冪等鍵，回應遺失後重新提交會視為新操作。
 2. 遠端建立中以 `closing` 和 `pending:<房間 UUID>` 表示，成功保存 Meeting ID 才轉 `open`。建立中、等待、使用中、已逾時、清場中及結果未明都占用全站房間額度。確認未建立或清場完成後才轉 `ended`。本機預覽沒有遠端資源。
-3. 加入時以 [D1 batch](https://developers.cloudflare.com/d1/worker-api/d1-database/) 保留身分並確認房間仍有效。發放 Token 前須完成 [Alarm 排程](https://developers.cloudflare.com/durable-objects/api/alarms/)。新增 Token 用 `token.expires_on`，更新用頂層 `expires_on`，均為 RFC 3339 且不晚於房間期限。回傳前重查狀態。過期後拒絕新加入。
+3. 加入時以 [D1 batch](https://developers.cloudflare.com/d1/worker-api/d1-database/) 保留身分並確認房間仍有效。發放 Token 前須完成 [Alarm 排程](https://developers.cloudflare.com/durable-objects/api/alarms/)。新增 Token 用 `token.expires_on`，更新用頂層 `expires_on`，均採 RFC 3339，並以簽發當下的房間期限和 Token TTL 中較早者為上限。期限變動不會更新已發出的 Token，若重連時失效請重新整理。回傳前重查狀態。過期後拒絕新加入。
 4. Token 到期未必中斷既有連線。主持人、Alarm、Cron 和補償作業共用清場流程。先轉 `closing`，停用 Meeting 並重新確認 INACTIVE，再依 Meeting ID 查詢 LIVE 場次。仍有人時呼叫 [kick-all](https://developers.cloudflare.com/api/realtime/kit/meetings/active/methods/kick-all/)，並重新查詢。只有完整清單為空或所有場次的 `live_participants` 都為零才標記結束。查詢失敗（含 404）會重試。Alarm 和遠端 API 都可能延遲，無法保證到秒斷線。
 
 | HTTP | 代碼 | 意義 |

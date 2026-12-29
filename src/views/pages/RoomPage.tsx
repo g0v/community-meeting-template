@@ -8,6 +8,8 @@ interface RoomPageProps {
   title: string
   host: boolean
   duration: number
+  waiting: boolean
+  expiresAt: number
   identities: number
   available: boolean
   preview: boolean
@@ -19,6 +21,8 @@ export function RoomPage({
   title,
   host,
   duration,
+  waiting,
+  expiresAt,
   identities,
   available,
   preview,
@@ -31,7 +35,12 @@ export function RoomPage({
         </div>
       )}
       <RoomHeader title={title} host={host} />
-      {duration > 0 && <p>建房起最多 {duration} 秒，所有人共用期限。</p>}
+      {available && duration > 0 && (
+        <p>
+          自首次入會起限時 {duration % 60 === 0 ? duration / 60 + ' 分鐘' : duration + ' 秒'}。
+          <span id="room-deadline" data-waiting={String(waiting)} data-until={expiresAt} />
+        </p>
+      )}
       {identities > 0 && <p>限 {identities} 個參與身分（含主持人），離開後不遞補。</p>}
       <p id="notice" role="alert" />
       <section id="room-message">

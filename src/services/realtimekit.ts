@@ -146,6 +146,19 @@ export class RealtimeKit {
     })
     if (data.id !== id || data.status !== 'INACTIVE') throw invalid()
   }
+  async firstStart(id: string) {
+    const { data, totalCount } = await this.call(
+      'first-session',
+      `/sessions?associated_id=${identifier(id)}&sort_by=createdAt&sort_order=ASC&per_page=1`
+    )
+    if (!Array.isArray(data.sessions)) throw invalid()
+    if (!data.sessions.length && totalCount === 0) return null
+    const first = data.sessions[0]
+    const time = Date.parse(first?.started_at)
+    if (first?.associated_id !== id || !Number.isFinite(time) || time > Date.now() + 1000)
+      throw invalid()
+    return time
+  }
   private async live(id: string) {
     const { data, totalCount } = await this.call(
       'live',

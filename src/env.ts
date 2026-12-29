@@ -1,6 +1,7 @@
 export interface Env {
   DB: D1Database
   DEADLINES: DurableObjectNamespace
+  MEETING_IDLE_TIMEOUT_SECONDS?: string
   MEETING_MAX_DURATION_SECONDS?: string
   MEETING_MAX_PARTICIPANT_IDENTITIES?: string
   GLOBAL_MAX_ACTIVE_ROOMS?: string

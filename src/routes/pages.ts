@@ -32,7 +32,9 @@ pages.get('/room/:code', async c => {
       title: room.title,
       host,
       available,
-      duration: room.max_duration_seconds ? (room.expires_at - room.created_at) / 1000 : 0,
+      duration: room.max_duration_seconds,
+      waiting: room.started_at === null,
+      expiresAt: room.expires_at,
       identities: room.max_participant_identities,
       preview: previewRoom(c, room),
     })

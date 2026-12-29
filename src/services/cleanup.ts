@@ -7,9 +7,33 @@ export function backoff(failures: number) {
   return Math.min(3600000, 10000 * 2 ** Math.min(failures, 9))
 }
 
-export async function cleanup(env: Env, room: Room, meeting = room.meeting_id) {
+export async function reconcileStart(env: Env, room: Room) {
+  if (room.started_at !== null || !room.max_duration_seconds || isPreviewMeeting(room.meeting_id))
+    return room
+  const issued = await env.DB.prepare(
+    'SELECT 1 FROM participants WHERE room_id=? AND participant_id IS NOT NULL LIMIT 1'
+  ).bind(room.id).first()
+  if (!issued) return room
   const rooms = new Rooms(env.DB)
-  const closing = await rooms.closing(room.id, meeting)
+  try {
+    const first = await new RealtimeKit(env).firstStart(room.meeting_id)
+    if (first !== null) await rooms.start(room.meeting_id, first)
+  } catch (error) {
+    // A missing upstream response must not keep an idle room open indefinitely.
+    if (room.expires_at > Date.now()) throw error
+    console.error('Unable to verify first session at idle deadline', { roomId: room.id })
+  }
+  return rooms.find(room.room_code)
+}
+
+export async function expireRoom(env: Env, room: Room) {
+  // A concurrent webhook may have replaced the idle deadline since the read.
+  await cleanup(env, room, room.meeting_id, room.expires_at)
+}
+
+export async function cleanup(env: Env, room: Room, meeting = room.meeting_id, expectedExpiry: number | null = null) {
+  const rooms = new Rooms(env.DB)
+  const closing = await rooms.closing(room.id, meeting, expectedExpiry)
   if (!closing) return
   try {
     if (isPendingMeeting(meeting)) {
@@ -41,7 +65,10 @@ export async function reconcile(env: Env) {
     await Promise.all(
       results.map(async room => {
         try {
-          await cleanup(env, room)
+          if (status === 'closing') return await cleanup(env, room)
+          const current = await reconcileStart(env, room)
+          if (current.status === 'open' && current.expires_at <= Date.now())
+            await expireRoom(env, current)
         } catch {
           console.error('Room reconciliation failed', { roomId: room.id, status })
         }

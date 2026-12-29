@@ -2,11 +2,10 @@ import { Failure } from '../common'
 import type { Env } from '../env'
 
 export function resolveResourcePolicy(env: Env) {
-  function limit(key: keyof Env) {
-    const duration = key === 'MEETING_MAX_DURATION_SECONDS'
-    const minimum = duration ? 1 : 0
+  function limit(key: keyof Env, fallback = 0) {
+    const minimum = fallback > 0 ? 1 : 0
     const value = env[key]
-    if (value === undefined) return duration ? 86400 : 0
+    if (value === undefined) return fallback
     if (
       (typeof value !== 'string' && typeof value !== 'number') ||
       !/^[0-9]+$/.test(String(value)) ||
@@ -17,8 +16,9 @@ export function resolveResourcePolicy(env: Env) {
     return Number(value)
   }
   return {
+    idleTimeoutSeconds: limit('MEETING_IDLE_TIMEOUT_SECONDS', 600),
     meeting: {
-      maxDurationSeconds: limit('MEETING_MAX_DURATION_SECONDS'),
+      maxDurationSeconds: limit('MEETING_MAX_DURATION_SECONDS', 86400),
       maxParticipantIdentities: limit('MEETING_MAX_PARTICIPANT_IDENTITIES'),
     },
     global: {

@@ -36,7 +36,7 @@ export function summary(room: Room) {
 
 export class Rooms {
   constructor(private db: D1Database) {}
-  async create(title: string, { meeting, global }: ResourcePolicy, preview: boolean) {
+  async create(title: string, { meeting, global, idleTimeoutSeconds }: ResourcePolicy, preview: boolean) {
     const duration = meeting.maxDurationSeconds
     const credential = random()
     const id = crypto.randomUUID()
@@ -48,7 +48,7 @@ export class Rooms {
         `
       INSERT INTO rooms(id,room_code,meeting_id,title,host_token_hash,status,created_at,
         updated_at,started_at,expires_at,max_duration_seconds,max_participant_identities,retry_at)
-      SELECT ?,?,?,?,?,?,t,t,t,t+?,?,?,t+60000 FROM
+      SELECT ?,?,?,?,?,?,t,t,NULL,t+?,?,?,t+60000 FROM
         (SELECT CAST(unixepoch('subsec')*1000 AS INTEGER) AS t)
       WHERE (?=0 OR (SELECT count(*) FROM rooms WHERE status <> 'ended') < ?)
         AND (?=0 OR coalesce((SELECT accepted FROM daily_rooms WHERE day=date(t/1000,'unixepoch')),0) < ?)
@@ -61,7 +61,7 @@ export class Rooms {
         title,
         await hash(credential),
         preview ? 'open' : 'closing',
-        duration * 1000,
+        idleTimeoutSeconds * 1000,
         duration,
         meeting.maxParticipantIdentities,
         global.maxActiveRooms,
@@ -116,14 +116,28 @@ export class Rooms {
     if (!row) throw new Failure(404, 'NOT_FOUND', '找不到會議，請確認代碼。')
     return row
   }
-  async closing(id: string, meeting: string) {
+  async start(meeting: string, startedAt: number) {
+    // Retried events must be able to repair a failed alarm. Never extend a started room.
+    return this.db
+      .prepare(
+        `UPDATE rooms SET started_at=?, expires_at=?+max_duration_seconds*1000, updated_at=?
+         WHERE meeting_id=? AND status='open' AND max_duration_seconds>0
+           AND created_at<=?+1000 AND ?<expires_at
+           AND (started_at IS NULL OR (started_at>=? AND started_at<>created_at))
+         RETURNING *`
+      )
+      .bind(startedAt, startedAt, Date.now(), meeting, startedAt, startedAt, startedAt)
+      .first<Room>()
+  }
+  async closing(id: string, meeting: string, expectedExpiry: number | null = null) {
     return this.db
       .prepare(
         `UPDATE rooms SET status='closing',meeting_id=?,updated_at=?
       WHERE id=? AND status<>'ended' AND (meeting_id=? OR meeting_id=?)
+        AND (? IS NULL OR (status='open' AND expires_at=?))
       RETURNING *`
       )
-      .bind(meeting, Date.now(), id, meeting, pendingMeetingId(id))
+      .bind(meeting, Date.now(), id, meeting, pendingMeetingId(id), expectedExpiry, expectedExpiry)
       .first<Room>()
   }
   async attachPending(id: string, meeting: string) {

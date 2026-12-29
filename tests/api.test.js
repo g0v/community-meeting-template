@@ -76,6 +76,9 @@ beforeEach(async () => {
       }
       if (path === '/meeting/participants') return ok({ id: 'p', token: 'private' })
       if (path === '/meeting/participants/p/token') return ok({ token: 'renewed' })
+      if (path === '/sessions' && !searchParams.has('status')) {
+        return Response.json({ success: true, data: { sessions: [] }, paging: { total_count: 0 } })
+      }
       if (path === '/sessions' && searchParams.get('status') === 'LIVE') {
         const sessions = [{
           associated_id: searchParams.get('associated_id'),
@@ -357,6 +360,7 @@ function deadline() {
     put: (k, v) => values.set(k, v),
     get: k => values.get(k),
     deleteAll: () => values.clear(),
+    getAlarm: () => null,
     setAlarm: vi.fn(),
   }
   const object = new RoomDeadline({ storage }, env)
@@ -366,10 +370,10 @@ function deadline() {
   }
   return { object, storage, bindings: { ...env, DEADLINES } }
 }
-it('keeps the creation deadline across concurrent joins, settings changes and refreshes', async () => {
-  const { code, path, guest } = await setup({ MEETING_MAX_DURATION_SECONDS: '120' })
+it('keeps the idle deadline across concurrent token requests, settings changes and refreshes', async () => {
+  const { code, path, guest } = await setup({ MEETING_IDLE_TIMEOUT_SECONDS: '120' })
   const created = await room()
-  expect(created.started_at).toBe(created.created_at)
+  expect(created.started_at).toBeNull()
   expect(created.expires_at).toBe(created.created_at + 120000)
   const { object, storage, bindings } = deadline()
   const enter = cookie => request(path + '/join', visitor, cookie, origin, bindings)
@@ -391,7 +395,8 @@ it('keeps the creation deadline across concurrent joins, settings changes and re
 it('accepts durations beyond 24 hours and fails closed on scheduler failure', async () => {
   const { path, guest } = await setup({ MEETING_MAX_DURATION_SECONDS: '999999' })
   const created = await room()
-  expect(created.expires_at).toBe(created.created_at + 999999000)
+  expect(created.max_duration_seconds).toBe(999999)
+  expect(created.expires_at).toBe(created.created_at + 600000)
   const unavailable = { ...env, DEADLINES: undefined }
   expect((await request(path + '/join', visitor, guest, origin, unavailable)).status).toBe(503)
   expect(remote.calls).toHaveLength(1)

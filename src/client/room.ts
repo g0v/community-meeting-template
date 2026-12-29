@@ -5,6 +5,12 @@ import { setRoomPhase, stage } from './room-view'
 
 const code = location.pathname.split('/')[2]
 const notice = el('#notice')
+const deadline = document.querySelector<HTMLElement>('#room-deadline')
+const waiting = deadline?.dataset.waiting === 'true'
+if (deadline) {
+  const until = new Date(Number(deadline.dataset.until)).toLocaleTimeString('zh-TW', { hour12: false })
+  deadline.textContent = waiting ? `若到 ${until} 仍無人入會，房間將自動關閉。` : `預計 ${until} 結束。`
+}
 const end = document.querySelector<HTMLButtonElement>('#end')
 let ending = false
 let cleanup: (() => void) | undefined
@@ -81,6 +87,7 @@ if (challenge) {
       const result = await post<{ mode: string; name: string; host: boolean }>(path, data)
       if (result.mode !== 'preview') throw new Error('模式已變更，請重新整理。')
       cleanup = startPreview(code, result.name, result.host, leave)
+      if (waiting) deadline?.remove()
       setRoomPhase('preview')
       return
     }
@@ -91,6 +98,7 @@ if (challenge) {
     const { token } = await post<{ token: string }>(path, data)
     showProgress('正在初始化影音…')
     cleanup = await startRealtime(stage, Client, token, phase => {
+      if (waiting && phase === 'connected') deadline?.remove()
       if (phase === 'left') {
         cleanup = undefined
         leave()

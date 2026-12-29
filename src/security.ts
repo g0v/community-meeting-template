@@ -24,7 +24,7 @@ export const guard: MiddlewareHandler<App> = async (c, next) => {
   c.header('Permissions-Policy', 'camera=(self), microphone=(self), display-capture=(self), speaker-selection=(self), fullscreen=(self), geolocation=()')
   c.header('Referrer-Policy', 'no-referrer')
   c.header('X-Content-Type-Options', 'nosniff')
-  if (c.req.method === 'POST') {
+  if (c.req.method === 'POST' && c.req.path !== '/api/webhooks/realtimekit') {
     if (c.req.header('Origin') !== new URL(c.req.url).origin) throw new Failure(403, 'ORIGIN', '請從本站操作。')
     const limiter = c.req.path === '/api/rooms' ? c.env.CREATE_LIMIT : c.env.LIMIT
     const key = c.req.header('CF-Connecting-IP') || 'local'
@@ -33,7 +33,7 @@ export const guard: MiddlewareHandler<App> = async (c, next) => {
   await next()
 }
 
-export async function input(c: Context<App>): Promise<Record<string, unknown>> {
+export async function rawInput(c: Context<App>) {
   const invalid = new Failure(400, 'INVALID_BODY', '請傳送 8 KB 以內的 JSON 物件。')
   if (c.req.header('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/json' || Number(c.req.header('Content-Length')) > 8192) throw invalid
   const reader = c.req.raw.body?.getReader()
@@ -51,13 +51,26 @@ export async function input(c: Context<App>): Promise<Record<string, unknown>> {
       buffer.set(value, size)
       size += value.length
     }
+    return buffer.subarray(0, size)
+  } catch {
+    throw invalid
+  }
+}
+
+export function parseInput(bytes: Uint8Array): Record<string, unknown> {
+  const invalid = new Failure(400, 'INVALID_BODY', '請傳送 JSON 物件。')
+  try {
     const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: false })
-    const body = JSON.parse(decoder.decode(buffer.subarray(0, size)))
+    const body = JSON.parse(decoder.decode(bytes))
     if (!body || Array.isArray(body) || typeof body !== 'object') throw invalid
     return body
   } catch {
     throw invalid
   }
+}
+
+export async function input(c: Context<App>) {
+  return parseInput(await rawInput(c))
 }
 
 export async function challenge(c: Context<App>, proof: unknown, action: string) {

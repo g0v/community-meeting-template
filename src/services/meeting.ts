@@ -40,7 +40,8 @@ export async function create(env: Env, title: string, preview = false) {
       throw error
     }
   }
-  return { code, credential, expiresAt: row.expires_at }
+  // The host must retain control even if the first participant joins just before idle expiry.
+  return { code, credential, hostExpiresAt: row.expires_at + row.max_duration_seconds * 1000 }
 }
 
 export async function join(env: Env, room: Room, host: boolean, visitor: string, name: string) {
@@ -57,6 +58,9 @@ export async function join(env: Env, room: Room, host: boolean, visitor: string,
   let id = reservation.participant
   let token = ''
   try {
+    if (preview && active.started_at === null) {
+      await rooms.start(active.meeting_id, Date.now())
+    }
     await schedule(env, active)
     if (api) {
       if (!id && reservation.attempt)
