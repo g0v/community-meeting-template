@@ -16,12 +16,11 @@ function presets(env: Env) {
 
 export async function create(env: Env, title: string, preview = false) {
   const policy = resolveResourcePolicy(env)
-  const ttl = hours(env.ROOM_TTL_HOURS)
   hours(env.PARTICIPANT_TOKEN_TTL_HOURS)
   if (!preview) presets(env)
   const api = preview ? null : new RealtimeKit(env)
   const rooms = new Rooms(env.DB)
-  const { row, code, credential } = await rooms.create(title, ttl, policy, preview)
+  const { row, code, credential } = await rooms.create(title, policy, preview)
   if (api) {
     let meeting
     try {
@@ -41,7 +40,7 @@ export async function create(env: Env, title: string, preview = false) {
       throw error
     }
   }
-  return { code, credential }
+  return { code, credential, expiresAt: row.expires_at }
 }
 
 export async function join(env: Env, room: Room, host: boolean, visitor: string, name: string) {
@@ -58,7 +57,7 @@ export async function join(env: Env, room: Room, host: boolean, visitor: string,
   let id = reservation.participant
   let token = ''
   try {
-    if (active.max_duration_seconds) await schedule(env, active)
+    await schedule(env, active)
     if (api) {
       if (!id && reservation.attempt)
         id = await api.recover(room.meeting_id, reservation.attempt, preset)

@@ -36,7 +36,8 @@ export function summary(room: Room) {
 
 export class Rooms {
   constructor(private db: D1Database) {}
-  async create(title: string, ttl: number, { meeting, global }: ResourcePolicy, preview: boolean) {
+  async create(title: string, { meeting, global }: ResourcePolicy, preview: boolean) {
+    const duration = meeting.maxDurationSeconds
     const credential = random()
     const id = crypto.randomUUID()
     const code = roomCode()
@@ -46,8 +47,8 @@ export class Rooms {
       .prepare(
         `
       INSERT INTO rooms(id,room_code,meeting_id,title,host_token_hash,status,created_at,
-        updated_at,expires_at,max_duration_seconds,max_participant_identities,retry_at)
-      SELECT ?,?,?,?,?,?,t,t,t+?,?,?,t+60000 FROM
+        updated_at,started_at,expires_at,max_duration_seconds,max_participant_identities,retry_at)
+      SELECT ?,?,?,?,?,?,t,t,t,t+?,?,?,t+60000 FROM
         (SELECT CAST(unixepoch('subsec')*1000 AS INTEGER) AS t)
       WHERE (?=0 OR (SELECT count(*) FROM rooms WHERE status <> 'ended') < ?)
         AND (?=0 OR coalesce((SELECT accepted FROM daily_rooms WHERE day=date(t/1000,'unixepoch')),0) < ?)
@@ -60,8 +61,8 @@ export class Rooms {
         title,
         await hash(credential),
         preview ? 'open' : 'closing',
-        ttl,
-        meeting.maxDurationSeconds,
+        duration * 1000,
+        duration,
         meeting.maxParticipantIdentities,
         global.maxActiveRooms,
         global.maxActiveRooms,
@@ -162,7 +163,7 @@ export class Rooms {
     const now = "CAST(unixepoch('subsec')*1000 AS INTEGER)"
     // The lease serializes requests for one identity. It never frees a seat.
     // Preview identities have no remote participant ID, even after a successful join.
-    const [previous, admission, , current] = await this.db.batch([
+    const [previous, admission, current] = await this.db.batch([
       this.db
         .prepare('SELECT 1 FROM participants WHERE room_id=? AND identity_hash=?')
         .bind(room.id, identity),
@@ -178,13 +179,6 @@ export class Rooms {
         RETURNING participant_id,attempt_id,preset,lease_until`
         )
         .bind(identity, preset, room.id, identity),
-      this.db
-        .prepare(
-          `UPDATE rooms SET started_at=${now},expires_at=min(expires_at,${now}+max_duration_seconds*1000)
-        WHERE id=? AND status='open' AND started_at IS NULL AND max_duration_seconds>0
-        AND EXISTS(SELECT 1 FROM participants WHERE room_id=rooms.id AND identity_hash=?)`
-        )
-        .bind(room.id, identity),
       this.db.prepare('SELECT * FROM rooms WHERE id=?').bind(room.id),
     ])
     if (!current.results.length) throw new Failure(404, 'NOT_FOUND', '找不到會議，請確認代碼。')

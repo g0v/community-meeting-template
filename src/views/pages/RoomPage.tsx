@@ -31,7 +31,7 @@ export function RoomPage({
         </div>
       )}
       <RoomHeader title={title} host={host} />
-      {duration > 0 && <p>首次加入起最多 {duration} 秒，所有人共用期限。</p>}
+      {duration > 0 && <p>建房起最多 {duration} 秒，所有人共用期限。</p>}
       {identities > 0 && <p>限 {identities} 個參與身分（含主持人），離開後不遞補。</p>}
       <p id="notice" role="alert" />
       <section id="room-message">

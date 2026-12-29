@@ -95,7 +95,7 @@ npx wrangler d1 create community-meet
     "REALTIMEKIT_HOST_PRESET": "group_call_host",
     "REALTIMEKIT_PARTICIPANT_PRESET": "group_call_participant",
     "TURNSTILE_SITE_KEY": "第 4 步的 Site Key",
-    "ROOM_TTL_HOURS": "24",
+    "MEETING_MAX_DURATION_SECONDS": "86400",
     "PARTICIPANT_TOKEN_TTL_HOURS": "24"
   }
 }
@@ -184,16 +184,16 @@ POST 限同源 Origin、application/json、8 KiB。建立和加入需 Turnstile 
 
 ## 資源限制（Resource Limits）
 
-所有部署和本機預覽使用相同規則，不需要 Demo Mode。在 [wrangler.jsonc](wrangler.jsonc) 的 `vars` 加入下列任意組合。本機也可寫在 `.dev.vars`。未設定或填 0 表示不加該項限制，原本的房間期限、Token 期限、權限、Turnstile、限流及平台限制仍有效。
+所有部署和本機預覽使用相同規則，不需要 Demo Mode。在 [wrangler.jsonc](wrangler.jsonc) 的 `vars` 加入下列任意組合。本機也可寫在 `.dev.vars`。會議時長未設定時預設為 24 小時，不接受 0。其他三項未設定或填 0 表示不限制。
 
 | 環境變數 | 預設 | 正整數的意義 |
 | --- | ---: | --- |
-| `MEETING_MAX_DURATION_SECONDS` | 0 | 首次取得資格起的秒數 |
+| `MEETING_MAX_DURATION_SECONDS` | 86400 | 從建房起算的秒數 |
 | `MEETING_MAX_PARTICIPANT_IDENTITIES` | 0 | 每房累計參與身分上限，含主持人 |
 | `GLOBAL_MAX_ACTIVE_ROOMS` | 0 | 同一 D1 內尚未確認清場的房間上限 |
 | `GLOBAL_MAX_ROOMS_PER_DAY` | 0 | 每個 UTC 日期受理的建房操作上限 |
 
-建議填十進位數字字串，範圍 0 至 2147483647。負數、小數、空字串、空白、指數字串或超出範圍會使建房回傳 HTTP 503 `CONFIG` 和欄位名稱。既有房間的加入和清場不依賴重新解析這四項設定。
+建議填十進位數字字串，會議時長最小值為 1，其餘最小值為 0，最大值均為 2147483647。負數、小數、空字串、空白、指數字串或超出範圍會使建房回傳 HTTP 503 `CONFIG` 和欄位名稱。既有房間的加入和清場不依賴重新解析這四項設定。
 
 ### 設定範例
 
@@ -207,14 +207,14 @@ POST 限同源 Origin、application/json、8 KiB。建立和加入需 Turnstile 
 | 只限制參與資格 | `{"MEETING_MAX_PARTICIPANT_IDENTITIES":"30"}` |
 | 只限制全站開房 | `{"GLOBAL_MAX_ACTIVE_ROOMS":"5"}` |
 | 只限制每日建房 | `{"GLOBAL_MAX_ROOMS_PER_DAY":"100"}` |
-| 完全不加限制 | `{}` |
+| 預設 24 小時，其他不限 | `{}` |
 
 展示站範例的名義用量為 6 個身分 × 5 分鐘 × 每天 10 間 = 每天 300 人分鐘。30 天約 9,000 人分鐘，31 天約 9,300 人分鐘。這只供規劃，實際連線、用量和帳單可能超出估算。
 
 ### 計時與參與資格
 
-- 建房時保存時長和身分上限。改設定後只有新房間採用新值。無人加入時仍受 `ROOM_TTL_HOURS` 約束。
-- 啟用時長限制時，首次通過驗證並原子保留資格就開始計時，包含影音設定畫面和後續核發失敗所花時間。D1 將 `expires_at` 縮短為原期限與起點加時長兩者較早的時間。加入、離開、重新整理與斷線不重設期限。查詢房間回傳的 `expiresAt` 為有效期限（Unix 毫秒）。
+- 建房時就開始計時，即使無人加入也會到期。房間期限由 `MEETING_MAX_DURATION_SECONDS` 決定。升級時請將舊的房間時數乘以 3600，若另有限時則取較短的秒數。主持人 Cookie 隨房間到期，最長保留 400 天。
+- 建房時一併保存到期時間和身分上限，修改設定只影響新房間。加入、離開、重新整理與斷線都不會重設期限。查詢房間回傳的 `expiresAt` 為到期時間（Unix 毫秒）。
 - 加入前驗證伺服器簽發的訪客 Cookie。主持人另驗證建房憑證，按同一房間的一個主持人身分計算，首次加入才占位，沒有預留席。若訪客先占滿，主持人仍可結束會議。更名不新增資格。保留瀏覽器 Cookie 才能重用資格，清除 Cookie、切換瀏覽器或裝置可能產生新身分。這無法辨認同一自然人或防止共用憑證。
 - 固定資格不隨離線釋出。長時間會議中，新身分無法遞補。已登記者重試會重用 participant 並更新 Token，同一身分短時間重複請求可能收到 409 `BUSY`。角色 Preset 名稱變更會阻擋沿用舊對應，請先等現有會議結束。
 - [RealtimeKit 參與者文件](https://developers.cloudflare.com/realtime/realtimekit/concepts/participant/)與[平台限制](https://developers.cloudflare.com/realtime/realtimekit/platform/limits/)未保證單一 Token 只允許一條影音連線。請假設複製 Token 可能建立多條連線。固定身分上限無法保證實際同時在線人數。[Active Session](https://developers.cloudflare.com/api/realtime/kit/meetings/active/methods/get/) 的即時人數供清場確認使用，無法取代累計資格。
@@ -225,7 +225,7 @@ POST 限同源 Origin、application/json、8 KiB。建立和加入需 Turnstile 
 
 1. 驗證後先在 D1 用條件 INSERT 同時檢查兩種配額。只有成功插入才觸發 `daily_rooms` 加一。即使限制關閉仍記錄，UTC 00:00 換日。已受理後遠端失敗、提前結束或刪除已結束房間都不退回次數。建房 API 沒有冪等鍵，回應遺失後重新提交會視為新操作。
 2. 遠端建立中以 `closing` 和 `pending:<房間 UUID>` 表示，成功保存 Meeting ID 才轉 `open`。建立中、等待、使用中、已逾時、清場中及結果未明都占用全站房間額度。確認未建立或清場完成後才轉 `ended`。本機預覽沒有遠端資源。
-3. 加入時以 [D1 batch](https://developers.cloudflare.com/d1/worker-api/d1-database/) 一起保留身分與初始化期限。有額外時長限制的房間須先完成 [Alarm 排程](https://developers.cloudflare.com/durable-objects/api/alarms/)。新增 Token 用 `token.expires_on`，更新用頂層 `expires_on`，均為 RFC 3339 且不晚於房間期限。回傳前重查狀態。過期後拒絕新加入。
+3. 加入時以 [D1 batch](https://developers.cloudflare.com/d1/worker-api/d1-database/) 保留身分並確認房間仍有效。發放 Token 前須完成 [Alarm 排程](https://developers.cloudflare.com/durable-objects/api/alarms/)。新增 Token 用 `token.expires_on`，更新用頂層 `expires_on`，均為 RFC 3339 且不晚於房間期限。回傳前重查狀態。過期後拒絕新加入。
 4. Token 到期未必中斷既有連線。主持人、Alarm、Cron 和補償作業共用清場流程。先轉 `closing`，停用 Meeting 並重新確認 INACTIVE，仍有人時呼叫 [kick-all](https://developers.cloudflare.com/api/realtime/kit/meetings/active/methods/kick-all/)，再次確認 `live_participants` 為零或收到該 Meeting 明確無活動場次的 404，才標記結束。Alarm 和遠端 API 都可能延遲，無法保證到秒斷線。
 
 | HTTP | 代碼 | 意義 |
@@ -241,7 +241,8 @@ POST 限同源 Origin、application/json、8 KiB。建立和加入需 Turnstile 
 1. 舊站先備份 D1，暫停舊版寫入，確認資料庫和 RealtimeKit App 配對。先套用 `npm run db:migrate:remote`，再 `npm run deploy`。避免同時運行可繞過配額的舊 Worker。新站依前述部署步驟操作。
 2. 保留 Wrangler 的 `DEADLINES` 綁定、`RoomDeadline` 的 SQLite Durable Object migration（`v1`）及每分鐘一次的 [Cron Trigger](https://developers.cloudflare.com/workers/configuration/cron-triggers/)。若自訂部署已有遷移，保留歷史並以未使用的新標籤追加。部署後檢查綁定與排程。可用 `npx wrangler tail` 觀察，若需留存請自行啟用 Workers Logs。
 3. `0002_resource_limits.sql` 保留原房間與參與者。舊房間兩項限制為零，未結束者照計，過期者會清場。舊訪客 Cookie 未簽章，請重開邀請頁取得新 Cookie，首次重新加入可能新增遠端對應。保護 D1 中的 `visitor_signing_key`，勿公開備份。遷移當天只能回填仍留存的房間，無法還原已刪除或未入庫的舊操作。
-4. 本機用 `npm run db:migrate:local` 和 `npm run dev`。可在 `.dev.vars` 設短時長，加入後關閉所有分頁，稍後查 D1 確認狀態。預覽只驗證本地流程。上線前請在測試 App 用兩台裝置驗證到期斷線、禁止重入及清場後釋額。
+4. `0003_creation_deadline.sql` 將尚未開始的開放中限時房間改為從建房時計算，已超時的房間會立即過期。已開始的會議保留原期限。
+5. 本機用 `npm run db:migrate:local` 和 `npm run dev`。可在 `.dev.vars` 設短時長，加入後關閉所有分頁，稍後查 D1 確認狀態。預覽只驗證本地流程。上線前請在測試 App 用兩台裝置驗證到期斷線、禁止重入及清場後釋額。
 
 ### 維運與復原
 

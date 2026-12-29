@@ -14,7 +14,6 @@ const options = convertV4MiniflareOptions({
       durableObjects: { DEADLINES: { className: 'RoomDeadline', useSQLite: true } },
       bindings: {
         APP_NAME: 'Test',
-        ROOM_TTL_HOURS: '24',
         PARTICIPANT_TOKEN_TTL_HOURS: '1',
         TURNSTILE_SECRET_KEY: 'local',
         TURNSTILE_SITE_KEY: 'local',
@@ -44,6 +43,7 @@ try {
   const db = await mf.getD1Database('DB')
   await applyMigration(db, '0001_initial')
   await applyMigration(db, '0002_resource_limits')
+  await applyMigration(db, '0003_creation_deadline')
   const post = async (path, challenge, cookie = '') => {
     const res = await mf.dispatchFetch('http://localhost/api/rooms' + path, {
       method: 'POST',

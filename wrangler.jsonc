@@ -57,7 +57,7 @@
 	],
 	"vars": {
 		"APP_NAME": "CommunityMeet",
-		"ROOM_TTL_HOURS": "24",
+		"MEETING_MAX_DURATION_SECONDS": "86400",
 		"PARTICIPANT_TOKEN_TTL_HOURS": "24",
 		"REALTIMEKIT_HOST_PRESET": "group_call_host",
 		"REALTIMEKIT_PARTICIPANT_PRESET": "group_call_participant",

@@ -2,7 +2,7 @@ import { localPreview, previewRoom } from '../../services/preview'
 import { cleanup } from '../../services/cleanup'
 import { Hono } from 'hono'
 import { getCookie, setCookie } from 'hono/cookie'
-import { Failure, field, hours } from '../../common'
+import { Failure, field } from '../../common'
 import type { App } from '../../env'
 import { create, join } from '../../services/meeting'
 import { Rooms, ensureOpen, isHost, summary } from '../../services/rooms'
@@ -15,10 +15,11 @@ roomRoutes.post('/', async c => {
   const title = field(body.title, 80)
   field(body.name)
   await challenge(c, body.challenge, 'create')
-  const { code, credential } = await create(c.env, title, localPreview(c))
+  const { code, credential, expiresAt } = await create(c.env, title, localPreview(c))
   setCookie(c, hostKey(code), credential, {
     ...cookie,
-    maxAge: hours(c.env.ROOM_TTL_HOURS) / 1000 + 86400,
+    // Hono rejects cookies with a lifetime longer than 400 days.
+    expires: new Date(Math.min(expiresAt, Date.now() + 400 * 86400000)),
   })
   return c.json({ success: true, data: { roomCode: code } }, 201)
 })

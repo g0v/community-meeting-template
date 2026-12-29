@@ -9,7 +9,6 @@ export interface Env {
   CREATE_LIMIT: RateLimit
   LOCAL_PREVIEW?: string
   APP_NAME: string
-  ROOM_TTL_HOURS: string
   PARTICIPANT_TOKEN_TTL_HOURS: string
   CLOUDFLARE_ACCOUNT_ID: string
   CLOUDFLARE_API_TOKEN: string

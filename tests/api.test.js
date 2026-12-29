@@ -10,7 +10,6 @@ const origin = 'https://meeting.example'
 const pass = { limit: async () => ({ success: true }) }
 const env = {
   APP_NAME: 'CommunityMeet',
-  ROOM_TTL_HOURS: '24',
   PARTICIPANT_TOKEN_TTL_HOURS: '1',
   CLOUDFLARE_ACCOUNT_ID: 'account',
   CLOUDFLARE_API_TOKEN: 'secret',
@@ -34,6 +33,7 @@ beforeAll(async () => {
     .run()
   await env.DB.prepare("INSERT INTO participants VALUES ('old','hash','participant',0)").run()
   await applyMigration(env.DB, '0002_resource_limits')
+  await applyMigration(env.DB, '0003_creation_deadline')
   expect(await env.DB.prepare('SELECT * FROM rooms').first()).toMatchObject({
     max_duration_seconds: 0,
     max_participant_identities: 0,
@@ -53,6 +53,7 @@ afterEach(() => vi.unstubAllGlobals())
 beforeEach(async () => {
   await env.DB.prepare('DELETE FROM rooms').run()
   await env.DB.prepare('DELETE FROM daily_rooms').run()
+  env.DEADLINES = deadline().bindings.DEADLINES
   remote = { status: 'ACTIVE', count: 2, calls: [], stuck: false }
   vi.stubGlobal(
     'fetch',
@@ -357,16 +358,18 @@ function deadline() {
   }
   return { object, storage, bindings: { ...env, DEADLINES } }
 }
-it('freezes the first deadline across concurrent joins, settings changes and refreshes', async () => {
+it('keeps the creation deadline across concurrent joins, settings changes and refreshes', async () => {
   const { code, path, guest } = await setup({ MEETING_MAX_DURATION_SECONDS: '120' })
-  expect((await room()).started_at).toBeNull()
+  const created = await room()
+  expect(created.started_at).toBe(created.created_at)
+  expect(created.expires_at).toBe(created.created_at + 120000)
   const { object, storage, bindings } = deadline()
   const enter = cookie => request(path + '/join', visitor, cookie, origin, bindings)
   const other = await guestCookie(code)
   const results = await Promise.all([enter(guest), enter(other)])
   expect(results.map(r => r.status)).toEqual([200, 200])
   const row = await room()
-  expect(row.expires_at).toBe(row.started_at + 120000)
+  expect(row.expires_at).toBe(created.expires_at)
   await resetLease()
   expect((await enter(guest)).status).toBe(200)
   expect((await room()).expires_at).toBe(row.expires_at)
@@ -377,12 +380,14 @@ it('freezes the first deadline across concurrent joins, settings changes and ref
   for (const [time] of storage.setAlarm.mock.calls) expect(time).toBe(row.expires_at)
   expect((await room()).status).toBe('open')
 })
-it('caps duration at room TTL and fails closed on scheduler failure', async () => {
+it('accepts durations beyond 24 hours and fails closed on scheduler failure', async () => {
   const { path, guest } = await setup({ MEETING_MAX_DURATION_SECONDS: '999999' })
-  const ttl = (await room()).expires_at
-  expect((await request(path + '/join', visitor, guest)).status).toBe(503)
+  const created = await room()
+  expect(created.expires_at).toBe(created.created_at + 999999000)
+  const unavailable = { ...env, DEADLINES: undefined }
+  expect((await request(path + '/join', visitor, guest, origin, unavailable)).status).toBe(503)
   expect(remote.calls).toHaveLength(1)
-  expect((await room()).expires_at).toBe(ttl)
+  expect((await room()).expires_at).toBe(created.expires_at)
 })
 it('retains quota after failed cleanup, retries and tolerates duplicate alarms and host end', async () => {
   const { path, host, guest } = await setup({ MEETING_MAX_DURATION_SECONDS: '60' })
@@ -415,7 +420,7 @@ it('rechecks room state after participant issuance races expiry', async () => {
   expect(await response.text()).not.toContain('private')
   expect(remote.status).toBe('INACTIVE')
 })
-it('reconciles expired unused rooms without a duration policy after a lost kick response', async () => {
+it('reconciles expired unused rooms with default duration after a lost kick response', async () => {
   await setup()
   await expire()
   remote.intercept = path => {

@@ -7,17 +7,17 @@ const keys = [
   'GLOBAL_MAX_ACTIVE_ROOMS',
   'GLOBAL_MAX_ROOMS_PER_DAY',
 ]
-it('defaults to unlimited in every environment', () => {
+it('defaults to one day and rejects zero duration', () => {
   const expected = {
-    meeting: { maxDurationSeconds: 0, maxParticipantIdentities: 0 },
+    meeting: { maxDurationSeconds: 86400, maxParticipantIdentities: 0 },
     global: { maxActiveRooms: 0, maxRoomsPerDay: 0 },
   }
   expect(resolveResourcePolicy({})).toEqual(expected)
-  expect(resolveResourcePolicy(Object.fromEntries(keys.map(key => [key, '0'])))).toEqual(expected)
+  expect(() => resolveResourcePolicy({ MEETING_MAX_DURATION_SECONDS: '0' })).toThrow(keys[0])
 })
 it('resolves every combination independently', () => {
   for (let mask = 0; mask < 16; mask++) {
-    const values = keys.map((_, i) => (mask & (1 << i) ? i + 2 : 0))
+    const values = keys.map((_, i) => (mask & (1 << i) ? i + 2 : i === 0 ? 86400 : 0))
     const env = Object.fromEntries(keys.map((key, i) => [key, String(values[i])]))
     for (const LOCAL_PREVIEW of ['true', 'false']) {
       const policy = resolveResourcePolicy({ ...env, LOCAL_PREVIEW })
