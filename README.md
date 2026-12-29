@@ -217,7 +217,7 @@ POST 限同源 Origin、application/json、8 KiB。建立和加入需 Turnstile 
 - 建房時一併保存到期時間和身分上限，修改設定只影響新房間。加入、離開、重新整理與斷線都不會重設期限。查詢房間回傳的 `expiresAt` 為到期時間（Unix 毫秒）。
 - 加入前驗證伺服器簽發的訪客 Cookie。主持人另驗證建房憑證，按同一房間的一個主持人身分計算，首次加入才占位，沒有預留席。若訪客先占滿，主持人仍可結束會議。更名不新增資格。保留瀏覽器 Cookie 才能重用資格，清除 Cookie、切換瀏覽器或裝置可能產生新身分。這無法辨認同一自然人或防止共用憑證。
 - 固定資格不隨離線釋出。長時間會議中，新身分無法遞補。已登記者重試會重用 participant 並更新 Token，同一身分短時間重複請求可能收到 409 `BUSY`。角色 Preset 名稱變更會阻擋沿用舊對應，請先等現有會議結束。
-- [RealtimeKit 參與者文件](https://developers.cloudflare.com/realtime/realtimekit/concepts/participant/)與[平台限制](https://developers.cloudflare.com/realtime/realtimekit/platform/limits/)未保證單一 Token 只允許一條影音連線。請假設複製 Token 可能建立多條連線。固定身分上限無法保證實際同時在線人數。[Active Session](https://developers.cloudflare.com/api/realtime/kit/meetings/active/methods/get/) 的即時人數供清場確認使用，無法取代累計資格。
+- [RealtimeKit 參與者文件](https://developers.cloudflare.com/realtime/realtimekit/concepts/participant/)與[平台限制](https://developers.cloudflare.com/realtime/realtimekit/platform/limits/)未保證單一 Token 只允許一條影音連線。請假設複製 Token 可能建立多條連線。固定身分上限無法保證實際同時在線人數。[Sessions API](https://developers.cloudflare.com/api/realtime/kit/sessions/methods/list/) 回傳的在線人數供清場確認使用，無法取代累計資格。
 
 ### 全站配額與生命週期
 
@@ -226,7 +226,7 @@ POST 限同源 Origin、application/json、8 KiB。建立和加入需 Turnstile 
 1. 驗證後先在 D1 用條件 INSERT 同時檢查兩種配額。只有成功插入才觸發 `daily_rooms` 加一。即使限制關閉仍記錄，UTC 00:00 換日。已受理後遠端失敗、提前結束或刪除已結束房間都不退回次數。建房 API 沒有冪等鍵，回應遺失後重新提交會視為新操作。
 2. 遠端建立中以 `closing` 和 `pending:<房間 UUID>` 表示，成功保存 Meeting ID 才轉 `open`。建立中、等待、使用中、已逾時、清場中及結果未明都占用全站房間額度。確認未建立或清場完成後才轉 `ended`。本機預覽沒有遠端資源。
 3. 加入時以 [D1 batch](https://developers.cloudflare.com/d1/worker-api/d1-database/) 保留身分並確認房間仍有效。發放 Token 前須完成 [Alarm 排程](https://developers.cloudflare.com/durable-objects/api/alarms/)。新增 Token 用 `token.expires_on`，更新用頂層 `expires_on`，均為 RFC 3339 且不晚於房間期限。回傳前重查狀態。過期後拒絕新加入。
-4. Token 到期未必中斷既有連線。主持人、Alarm、Cron 和補償作業共用清場流程。先轉 `closing`，停用 Meeting 並重新確認 INACTIVE，仍有人時呼叫 [kick-all](https://developers.cloudflare.com/api/realtime/kit/meetings/active/methods/kick-all/)，再次確認 `live_participants` 為零或收到該 Meeting 明確無活動場次的 404，才標記結束。Alarm 和遠端 API 都可能延遲，無法保證到秒斷線。
+4. Token 到期未必中斷既有連線。主持人、Alarm、Cron 和補償作業共用清場流程。先轉 `closing`，停用 Meeting 並重新確認 INACTIVE，再依 Meeting ID 查詢 LIVE 場次。仍有人時呼叫 [kick-all](https://developers.cloudflare.com/api/realtime/kit/meetings/active/methods/kick-all/)，並重新查詢。只有完整清單為空或所有場次的 `live_participants` 都為零才標記結束。查詢失敗（含 404）會重試。Alarm 和遠端 API 都可能延遲，無法保證到秒斷線。
 
 | HTTP | 代碼 | 意義 |
 | --- | --- | --- |

@@ -62,7 +62,8 @@ beforeEach(async () => {
         const action = opts.body.get('response')
         return Response.json({ success: true, hostname: 'meeting.example', action })
       }
-      const path = new URL(url).pathname.split('/meetings')[1]
+      const { pathname, searchParams } = new URL(url)
+      const path = pathname.endsWith('/sessions') ? '/sessions' : pathname.split('/meetings')[1]
       const body = opts.body && JSON.parse(opts.body)
       remote.calls.push({ path, body, method: opts.method })
       const ok = data => Response.json({ success: true, data })
@@ -75,7 +76,14 @@ beforeEach(async () => {
       }
       if (path === '/meeting/participants') return ok({ id: 'p', token: 'private' })
       if (path === '/meeting/participants/p/token') return ok({ token: 'renewed' })
-      if (path === '/meeting/active-session') return ok({ live_participants: remote.count })
+      if (path === '/sessions' && searchParams.get('status') === 'LIVE') {
+        const sessions = [{
+          associated_id: searchParams.get('associated_id'),
+          status: 'LIVE',
+          live_participants: remote.count,
+        }]
+        return Response.json({ success: true, data: { sessions }, paging: { total_count: 1 } })
+      }
       if (path === '/meeting/active-session/kick-all') {
         if (!remote.stuck) remote.count = 0
         return ok({})

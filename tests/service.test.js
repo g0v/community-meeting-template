@@ -18,14 +18,15 @@ it('requires participant token', async () => {
   await expect(api.add('meeting', 'user', 'guest', 'date', 'attempt')).rejects.toMatchObject({ status: 502 })
 })
 it.each([
-  ['No active session found for meeting_id meeting', true],
-  ['Unknown endpoint', false],
-])('checks inactive meeting before accepting session 404 (%s)', async (message, absent) => {
-  vi.stubGlobal('fetch', async url =>
-    String(url).endsWith('/active-session')
-      ? Response.json({ success: false, error: { code: 404, message } }, { status: 404 })
-      : Response.json({ success: true, data: { id: 'meeting', status: 'INACTIVE' } })
-  )
+  [200, true],
+  [404, false],
+])('checks inactive meeting before handling sessions response (%i)', async (status, absent) => {
+  vi.stubGlobal('fetch', async url => {
+    if (!String(url).endsWith('/sessions?associated_id=meeting&status=LIVE'))
+      return Response.json({ success: true, data: { id: 'meeting', status: 'INACTIVE' } })
+    if (status === 404) return Response.json({ success: false, error: { code: 404 } }, { status })
+    return Response.json({ success: true, data: { sessions: [] }, paging: { total_count: 0 } })
+  })
   if (absent) await expect(api.end('meeting')).resolves.toBeUndefined()
   else await expect(api.end('meeting')).rejects.toMatchObject({ status: 502 })
 })
